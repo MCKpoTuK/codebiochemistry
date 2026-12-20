@@ -22,6 +22,102 @@
     $('#barFill').style.width = pct + '%';
     $('#pct').textContent = pct + '%';
     $('#bar').setAttribute('aria-valuenow', pct);
+    renderToc();
+  }
+
+  /* ---------------- Оглавление модуля (drawer + нижний лист) ---------------- */
+  const SECTIONS = [
+    { id: 'home', t: 'Переваривание углеводов', s: 'Органы пищеварения', nodes: ['organ:liver'] },
+    { id: 'liver', t: 'Гепатоцит', s: 'Клетка печени', nodes: ['cell:cytosol'] },
+    { id: 'glycolysis', t: 'Гликолиз', s: 'Цитозоль · 10 реакций', nodes: G.steps.map(s => 'gly:' + s.n),
+      sub: G.phases.map(p => ({ t: p.title, s: `шаги ${p.steps[0]}–${p.steps[p.steps.length - 1]}`, step: p.steps[0], nodes: p.steps.map(n => 'gly:' + n) })) },
+    { id: 'pdh', t: 'Декарбоксилирование пирувата', s: 'Митохондрия · скоро', locked: true },
+    { id: 'tca', t: 'Цикл Кребса', s: 'Митохондрия · скоро', locked: true },
+    { id: 'quiz', t: 'Проверить себя', s: 'Тест по гликолизу', nodes: ['quiz:glycolysis'] }
+  ];
+  const ICK = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  const ILK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  const expanded = new Set();
+  let current = 'home';
+  function renderToc() {
+    const html = `<ol class="toc-list">${SECTIONS.map((x, i) => {
+      const n = x.nodes || [], got = n.filter(id => done.has(id)).length, p = n.length ? Math.round(got / n.length * 100) : 0;
+      const st = x.id === current ? 'is-current' : x.locked ? 'is-locked' : p === 100 ? 'is-done' : '';
+      const isOpen = !!x.sub && (expanded.has(x.id) || (x.id === current && !expanded.has('-' + x.id)));
+      const num = x.locked ? ILK : p === 100 ? ICK : i + 1;
+      return `<li class="toc-item ${st}"><div class="toc-row">
+          <a class="toc-link sl" href="#${x.id}"${x.id === current ? ' aria-current="page"' : ''}><span class="toc-num" style="--p:${p < 100 ? p : 0}" aria-hidden="true">${num}</span>
+            <span class="toc-t">${x.t}<small>${x.s}${n.length > 1 && p > 0 && p < 100 ? ` · ${got}/${n.length}` : ''}${p === 100 ? ' · пройдено' : ''}</small></span></a>
+          ${x.sub ? `<button class="toc-exp sl" data-exp="${x.id}" aria-expanded="${isOpen}" aria-label="Подразделы: ${x.t}"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5z"/></svg></button>` : ''}
+        </div>${x.sub ? `<ul class="toc-sub${isOpen ? ' is-open' : ''}"><div>${x.sub.map(u => `<li style="display:contents"><a class="${u.nodes.every(id => done.has(id)) ? ' is-done' : ''}" href="#${x.id}" data-tostep="${u.step}"${isOpen ? '' : ' tabindex="-1"'}>${u.t}<small>${u.s}</small></a></li>`).join('')}</div></ul>` : ''}</li>`;
+    }).join('')}</ol>`;
+    $('#toc').innerHTML = html;
+    $('#toc2').innerHTML = html;
+    const pct = $('#pct').textContent;
+    $('#tocPct').textContent = pct; $('#tocPct2').textContent = pct;
+  }
+  function onTocClick(e) {
+    const ex = e.target.closest('[data-exp]');
+    if (ex) {
+      const id = ex.dataset.exp, isOpen = ex.getAttribute('aria-expanded') === 'true';
+      expanded.delete(id); expanded.delete('-' + id);
+      if (!isOpen) expanded.add(id); else if (id === current) expanded.add('-' + id);
+      return renderToc();
+    }
+    const st = e.target.closest('[data-tostep]');
+    if (st) { e.preventDefault(); closeSheet(); return go('glycolysis', +st.dataset.tostep); }
+    if (e.target.closest('a')) closeSheet();
+  }
+  const sheet = $('#tocSheet');
+  function closeSheet() { if (sheet.open) sheet.close(); }
+  $('#toc').addEventListener('click', onTocClick);
+  $('#toc2').addEventListener('click', onTocClick);
+  $('#menuBtn').addEventListener('click', () => sheet.showModal());
+  sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
+
+  /* ---------------- Тема: авто / светлая / тёмная ---------------- */
+  const THEME_ICO = {
+    auto: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 2v16a8 8 0 0 1 0-16"/>',
+    light: '<path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10M11 1h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM4.2 5.6l1.4-1.4 2.1 2.1-1.4 1.4zm12.1 12.1 1.4-1.4 2.1 2.1-1.4 1.4zM4.2 18.4l2.1-2.1 1.4 1.4-2.1 2.1zM16.3 6.3l2.1-2.1 1.4 1.4-2.1 2.1z"/>',
+    dark: '<path d="M12 3a9 9 0 1 0 9 9c0-.5 0-.9-.1-1.4A5.5 5.5 0 0 1 12.4 3.1 9 9 0 0 0 12 3"/>'
+  };
+  function setTheme(t, save) {
+    if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+    if (save) try { localStorage.setItem('bio.theme', t); } catch (e) { /* ок */ }
+    $('#themeIco').innerHTML = THEME_ICO[t];
+    $$('[data-theme-set]').forEach(b => b.setAttribute('aria-checked', b.dataset.themeSet === t));
+  }
+  setTheme(document.documentElement.dataset.theme || 'auto');
+  $('#themeMenu').addEventListener('click', e => {
+    const b = e.target.closest('[data-theme-set]');
+    if (!b) return;
+    setTheme(b.dataset.themeSet, true);
+    if ($('#themeMenu').hidePopover) $('#themeMenu').hidePopover();
+  });
+
+  /* ---------------- Верхняя панель: состояние при прокрутке ---------------- */
+  const topBar = $('#top');
+  window.addEventListener('scroll', () => topBar.classList.toggle('is-scrolled', window.scrollY > 4), { passive: true });
+
+  /* ---------------- «Продолжить, где остановились» ---------------- */
+  const TITLES = { liver: 'Гепатоцит', glycolysis: 'Гликолиз', pdh: 'Декарбоксилирование пирувата', tca: 'Цикл Кребса', quiz: 'Проверить себя', library: 'Библиотека', molecules: 'Строение веществ' };
+  function saveLast(name, step) {
+    if (!TITLES[name]) return;
+    try { localStorage.setItem('bio.last', JSON.stringify({ name, step: step || 0 })); } catch (e) { /* ок */ }
+  }
+  let snackShown = false;
+  function showResume() {
+    let last = null;
+    try { last = JSON.parse(localStorage.getItem('bio.last') || 'null'); } catch (e) { /* ок */ }
+    if (snackShown || !last || !TITLES[last.name]) return;
+    snackShown = true;
+    const box = $('#snack');
+    box.innerHTML = `<div class="snackbar" role="status"><span>Вы остановились: <b>${TITLES[last.name]}${last.step ? `, шаг ${last.step}` : ''}</b></span>
+      <a href="#${last.name}" id="resume">Продолжить</a><button class="icon-btn sl" id="snackX" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button></div>`;
+    const hide = () => { box.innerHTML = ''; };
+    $('#resume').addEventListener('click', e => { e.preventDefault(); hide(); go(last.name, last.step); });
+    $('#snackX').addEventListener('click', hide);
+    setTimeout(hide, 10000);
   }
 
   /* ---------------- Иконки ---------------- */
@@ -143,10 +239,10 @@
   const C = { home: ['Главная', 'home'], carbs: ['Углеводы', 'home'], liver: ['Печень', 'liver'], cyt: ['Цитозоль', 'liver'], mito: ['Митохондрия', 'liver'] };
   const ROUTES = {
     home: { nav: 'home', crumbs: [C.home, C.carbs], render: renderHome },
-    liver: { nav: 'liver', ctx: true, crumbs: [C.home, C.carbs, C.liver], render: renderLiver },
-    glycolysis: { nav: 'liver', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.cyt, ['Гликолиз']], render: renderGlycolysis },
-    pdh: { nav: 'liver', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.mito, ['Декарбоксилирование пирувата']], render: () => renderLocked('pdh') },
-    tca: { nav: 'liver', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.mito, ['Цикл трикарбоновых кислот']], render: () => renderLocked('tca') },
+    liver: { nav: 'home', ctx: true, crumbs: [C.home, C.carbs, C.liver], render: renderLiver },
+    glycolysis: { nav: 'home', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.cyt, ['Гликолиз']], render: renderGlycolysis },
+    pdh: { nav: 'home', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.mito, ['Декарбоксилирование пирувата']], render: () => renderLocked('pdh') },
+    tca: { nav: 'home', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.mito, ['Цикл трикарбоновых кислот']], render: () => renderLocked('tca') },
     quiz: { nav: 'quiz', crumbs: [C.home, ['Проверить себя']], render: renderQuiz },
     library: { nav: 'library', crumbs: [C.home, ['Библиотека']], render: renderLibrary },
     molecules: { nav: 'molecules', crumbs: [C.home, ['Строение веществ']], render: renderMolecules },
@@ -162,8 +258,12 @@
     $('#crumbs').innerHTML = r.crumbs.map(([t, h], i) =>
       i < r.crumbs.length - 1 ? `<li><a href="#${h}">${t}</a></li>` : `<li aria-current="page">${t}</li>`).join('');
     $$('.nav a').forEach(a => a.classList.toggle('is-active', a.dataset.nav === r.nav));
-    $('.nav .ctx').hidden = !r.ctx;
+    current = ROUTES[name] ? name : 'home';
+    if (current !== 'glycolysis') saveLast(current);
+    if (current !== 'home') $('#snack').innerHTML = '';
+    renderToc();
     r.render();
+    if (current === 'home') showResume();
     view.scrollTop = 0;
     window.scrollTo(0, 0);
   }
@@ -369,6 +469,7 @@
         card('gear', 'Регуляция', '', regHTML()) + fact(G.fact);
       FX.mountAll($('#gpanel'));
       if (k) mark('gly:' + k);
+      saveLast('glycolysis', k);
       if (scrollTo && k) {
         const el = $(`#pathway [data-step="${k}"]`);
         const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -424,11 +525,11 @@
       <div class="stage">
         <a class="back" href="#liver">← Назад к гепатоциту</a>
         <div class="head"><h1>${n.title}</h1><p class="sub">${n.subtitle}</p></div>
-        <div class="locked"><span class="badge">В разработке</span>
+        <div class="locked"><span class="mascot laptop" aria-hidden="true"></span><div><span class="badge">В разработке</span>
           <p class="lead">${n.about}</p>
           <p style="color:var(--ink-3)">В демо-версии полностью собран компонент «Гликолиз». Этот экран использует тот же движок метаболических путей: появится на этапе 3 плана.</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="cta" href="#glycolysis">← Вернуться к гликолизу</a>${id === 'pdh' ? '<a class="btn" href="#tca">Следом: цикл трикарбоновых кислот →</a>' : ''}</div>
-        </div>
+        </div></div>
       </div>
       <aside class="panel">${card('lock', 'Что будет на экране', '', '<ul class="dot-list">' + (id === 'pdh'
         ? ['Реакция ПДК со структурами пирувата и ацетил-КоА', 'Состав комплекса: E1, E2, E3 и их коферменты', 'Регуляция: ПДК-киназа и ПДК-фосфатаза']
@@ -449,7 +550,9 @@
     </div></div>`;
     const score = () => {
       const n = ans.filter(a => a !== null).length, ok = ans.filter((a, i) => a === D.quiz[i].ok).length;
-      $('#score').innerHTML = `<b>${ok} / ${D.quiz.length}</b><span>${n < D.quiz.length ? `Отвечено ${n} из ${D.quiz.length}` : ok === D.quiz.length ? 'Отлично: гликолиз усвоен полностью.' : 'Тест пройден. Разберите ошибки по ссылкам на шаги.'}</span>`;
+      const fin = n === D.quiz.length, win = fin && ok === D.quiz.length;
+      $('#score').className = 'score' + (win ? ' win' : '');
+      $('#score').innerHTML = `<span class="mascot ${fin ? (win ? 'trophy' : 'books') : 'doctor'}" aria-hidden="true"></span><div class="meter"><b>${ok} / ${D.quiz.length}</b><span>${!fin ? `Отвечено ${n} из ${D.quiz.length}` : win ? 'Отлично: гликолиз усвоен полностью!' : 'Тест пройден. Разберите ошибки по ссылкам на шаги.'}</span><i style="--w:${Math.round(n / D.quiz.length * 100)}%" aria-hidden="true"></i></div>`;
       if (n === D.quiz.length) mark('quiz:glycolysis');
     };
     function onClick(e) {
@@ -488,8 +591,8 @@
     </div></div>`;
     const paint = q => {
       const list = items.filter(i => !q || i.q.includes(q.toLowerCase()));
-      $('#gloss').innerHTML = list.length ? list.map(i => `<article><span class="kind">${i.kind}</span><h3>${i.name}</h3>${i.skel || ''}<p>${i.meta}</p>${i.text ? `<p>${i.text}</p>` : ''}<div><a class="btn" href="#glycolysis" data-tostep="${i.step}">На схеме →</a></div></article>`).join('')
-        : '<p class="lead">Ничего не найдено. Попробуйте часть слова: «изомер», «глицер».</p>';
+      $('#gloss').innerHTML = list.length ? list.map(i => `<article><span class="kind">${i.kind}</span><h3>${i.name}</h3>${i.skel || ''}<p>${i.meta}</p>${i.text ? `<p>${i.text}</p>` : ''}<div><a class="btn text" href="#glycolysis" data-tostep="${i.step}">На схеме →</a></div></article>`).join('')
+        : '<div class="empty"><span class="mascot books" aria-hidden="true"></span><p class="lead">Ничего не найдено. Попробуйте часть слова: «изомер», «глицер».</p></div>';
       FX.mountAll($('#gloss'));
     };
     $('#libq').addEventListener('input', e => paint(e.target.value.trim()));
