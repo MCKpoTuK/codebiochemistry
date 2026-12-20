@@ -14,6 +14,7 @@
  *   \col{1..4|r|b}{x}           цвет: 1–4 — цвета типов связей, r — радикал, b — синий акцент
  *
  * Блоки:  :::def Заголовок  :::key Заголовок  :::note[.c1..c4] Заголовок  :::grid  :::split (колонки через +++)
+ *         :::patho Название (карточка «Нарушение»: патология, механизм, последствия)
  *         :::steps (нумерованный список по шагам)  :::flow (схема со стрелками)  :::widget имя [аргументы]
  */
 import fs from 'node:fs';
@@ -153,6 +154,10 @@ function renderDirective(kind, mod, arg, body, md, where) {
       return `<div class="flow">${items.map(t => t.startsWith('→')
         ? `<div class="flow-arrow"><span>${withMath(t.slice(1).trim(), where, s => md.parseInline(s))}</span></div>`
         : `<div class="flow-node">${withMath(t, where, s => md.parseInline(s))}</div>`).join('')}</div>`;
+    }
+    case 'patho': {
+      // «Нарушение»: раскрывающаяся карточка патологии (нативный <details>, работает и без JS)
+      return `<details class="patho"><summary><span class="patho-badge">Нарушение</span><b>${md.parseInline(arg)}</b></summary><div class="patho-body">${renderBlocks(body, md, where)}</div></details>`;
     }
     case 'widget': {
       const [name, ...rest] = arg.split(/\s+/);

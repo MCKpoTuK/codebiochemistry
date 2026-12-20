@@ -453,6 +453,26 @@
     el.prepend(box);
     if (fb) fb.hidden = true;
     const svg = box.querySelector('svg'), st = box.querySelector('.syn-st'), pp = box.querySelector('[data-pp]');
+    // 3D-модель синапса (three.js); SVG-схема остаётся запасным вариантом без WebGL
+    let api3 = null, dead = false;
+    const v3 = document.createElement('div');
+    v3.className = 'syn-3d';
+    const hint3 = matchMedia('(hover: hover)').matches ? 'Потяните мышью, чтобы повернуть' : 'Ведите пальцем вбок, чтобы повернуть';
+    const LEG = [['k2', 'Ca²⁺'], ['k4', 'ацетилхолин'], ['k1', 'Na⁺'], ['tertiary', 'ацетилхолинэстераза'], ['primary', 'холинорецептор'], ['an', 'атропин / дитилин']];
+    v3.innerHTML = `<div class="m3-view" role="img" aria-label="3D-модель нервно-мышечного синапса"><span class="m3-badge">3D</span><span class="m3-load">Загрузка модели…</span></div>
+      <p class="m3-hint">${hint3}</p><ul class="syn-leg">${LEG.map(([c, t]) => `<li><i style="background:var(--${c === 'k2' || c === 'k4' || c === 'k1' ? c.replace('k', 'k-') : c === 'an' ? 'aa-an' : 'md-' + c})"></i>${t}</li>`).join('')}</ul>`;
+    const no3d = () => { v3.remove(); svg.hidden = false; };
+    if (window.MOL3D && !window.MOL3D.webgl()) no3d();
+    else {
+      box.prepend(v3); svg.hidden = true;
+      loadMol3d().then(M => {
+        if (dead) return;
+        api3 = M && M.mount(v3.querySelector('.m3-view'), 'synapse', {});
+        if (!api3) return no3d();
+        v3.querySelector('.m3-load').remove();
+        last = ''; kick();
+      }).catch(no3d);
+    }
     const q = s => [...svg.querySelectorAll(s)];
     const ions = q('.ion'), vMain = svg.querySelector('.ves.main'), achs = q('.ach'), recs = q('.rec'), atrs = q('.atr'), dits = q('.dit'), ache = svg.querySelector('.ache'), post = svg.querySelector('.post'), recL = svg.querySelector('.rec-l');
     const T = 8;
@@ -504,6 +524,7 @@
       ache.classList.toggle('is-on', t > 4.6 && t < 6.2);
       ache.classList.toggle('is-fail', m === 'ditilin' && t > 4.6 && t < 6.2);
       recL.textContent = m === 'atropine' ? 'М-холинорецепторы' : 'Н-холинорецепторы';
+      if (api3) api3.set({ mode: m, t });
       const msg = (TEXT[m].filter(([a]) => t >= a).pop() || TEXT[m][0])[1];
       if (msg !== last) { st.textContent = msg; last = msg; }
     }
@@ -517,7 +538,7 @@
     };
     const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
     const io = new IntersectionObserver(es => { visible = es.some(e => e.isIntersecting); if (visible) kick(); });
-    io.observe(svg);
+    io.observe(box);
     pp.textContent = paused ? '▶ Запустить' : 'Пауза';
     box.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -525,7 +546,7 @@
       if (b.dataset.pp !== undefined) { paused = !paused; if (!paused) t0 = performance.now() - tp * 1000; pp.textContent = paused ? '▶ Запустить' : 'Пауза'; kick(); }
     });
     draw(tp); kick();
-    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+    return () => { dead = true; cancelAnimationFrame(raf); io.disconnect(); if (api3) api3.destroy(); };
   }
 
   const WIDGETS = { 'aa-grid': aaGrid, 'aa-tree': aaTree, chain, oligomer, ligand, denature, steps, mol3d, synapse };

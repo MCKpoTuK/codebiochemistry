@@ -2,12 +2,12 @@
  *   cd tools && npm run build:3d
  * Модели строятся в браузере по геометрии (1 единица ≈ 2 Å): α-спираль — 3,6 остатка на виток,
  * подъём 1,5 Å на остаток; β-слой — расстояние между участками 4,8 Å; связи — по реальным парам.
- * MOL3D.mount(el, kind, ui) → { set(state), destroy() }.  kind: levels | helix | sheet | zipper | zinc | ribonuclease
+ * MOL3D.mount(el, kind, ui) → { set(state), destroy() }.  kind: levels | helix | sheet | zipper | zinc | ribonuclease | synapse
  */
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, SphereGeometry, CylinderGeometry, MeshStandardMaterial,
   HemisphereLight, DirectionalLight, Vector3, CatmullRomCurve3, TubeGeometry, Color, Quaternion, Shape, ExtrudeGeometry,
-  BufferGeometry, BufferAttribute
+  BufferGeometry, BufferAttribute, BoxGeometry, DoubleSide
 } from 'three';
 
 const UP = new Vector3(0, 1, 0);
@@ -488,7 +488,206 @@ function ribonuclease(host, ui, C) {
   };
 }
 
-const SCENES = { levels, helix, sheet, zipper, zinc, ribonuclease };
+/* =====================================================================
+   7. Нервно-мышечный синапс: окончание аксона с пузырьками, щель с ацетилхолинэстеразой,
+      мембрана мышцы с Н-холинорецепторами (5 субъединиц вокруг ионного канала)
+      или М-холинорецепторами (7 трансмембранных спиралей + G-белок).
+   Время цикла задаёт виджет: set({ mode: 'norm'|'atropine'|'ditilin', t: секунды 0…8 })
+   ===================================================================== */
+function synapse(host, ui, C) {
+  const S = stage(host, { tilt: 0.1 });
+  S.setSpin(0);
+  S.root.rotation.y = -0.38;
+  const g = new Group(); g.position.y = -2.2; S.root.add(g);
+  const rnd = (i, s = 1) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const glass = (c, o) => new MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0, transparent: true, opacity: o, depthWrite: false, side: DoubleSide });
+
+  // --- пресинаптическое окончание: прозрачный купол + активная зона
+  const PRE_Y = 1.6, BX = 7.2, BZ = 4.4;
+  const dome = new Mesh(new SphereGeometry(1, 48, 20, 0, Math.PI * 2, 0, Math.PI / 2), glass(C.secondary, 0.16));
+  dome.scale.set(BX, 5.6, BZ); dome.position.y = PRE_Y; dome.renderOrder = 2; g.add(dome);
+  const preMat = mat(C.secondary, { transparent: true, opacity: 0.55, depthWrite: false, emissive: C.secondary.clone(), emissiveIntensity: 0 });
+  const preMem = new Mesh(new CylinderGeometry(1, 1, 1, 48), preMat);
+  preMem.scale.set(BX, 0.22, BZ); preMem.position.y = PRE_Y; preMem.renderOrder = 1; g.add(preMem);
+  // Ca²⁺-каналы по краям активной зоны
+  const caChan = [V(-3.2, PRE_Y, 1.2), V(3.4, PRE_Y, -1.0), V(0.6, PRE_Y, 2.6)];
+  caChan.forEach(p => { const c = new Mesh(new CylinderGeometry(0.32, 0.32, 0.7, 16, 1, true), mat(C.k2, { side: DoubleSide })); c.position.copy(p); g.add(c); });
+  const caMat = mat(C.k2, { emissive: C.k2.clone(), emissiveIntensity: 0.35 });
+  const ca = caChan.flatMap((p, i) => [0, 1].map(j => ({ m: ball(g, V(), 0.2, caMat), from: V(p.x * 1.7 + (j - 0.5) * 1.4, -0.4, p.z + (j - 0.5)), to: V(p.x * 0.8, PRE_Y + 1.2 + j * 0.5, p.z * 0.7), d: i * 0.12 + j * 0.2 })));
+
+  // --- синаптические пузырьки с ацетилхолином
+  const achMat = mat(C.k4), achMat2 = mat(C.k4, { emissive: C.k4.clone(), emissiveIntensity: 0.25 });
+  const vesMat = glass(C.secondary, 0.28);
+  const vesicles = [];
+  for (let i = 0; vesicles.length < 11 && i < 200; i++) {
+    const p = V((rnd(i) - 0.5) * 2 * BX * 0.72, PRE_Y + 1.0 + rnd(i, 2) * 3.4, (rnd(i, 3) - 0.5) * 2 * BZ * 0.6);
+    if ((p.x / BX) ** 2 + ((p.y - PRE_Y) / 5.6) ** 2 + (p.z / BZ) ** 2 > 0.62) continue;
+    if (Math.hypot(p.x, p.z) < 1.6 && p.y < PRE_Y + 2.6) continue;   // место для «рабочего» пузырька
+    if (vesicles.some(q => q.distanceTo(p) < 1.6)) continue;
+    vesicles.push(p);
+  }
+  vesicles.forEach((p, i) => {
+    const v = new Group(); v.position.copy(p); g.add(v);
+    const s = ball(v, V(), 0.68, vesMat); s.renderOrder = 3;
+    for (let k = 0; k < 4; k++) ball(v, V(Math.cos(k * 1.6 + i) * 0.3, (k - 1.5) * 0.18, Math.sin(k * 1.6 + i) * 0.3), 0.11, achMat);
+  });
+  const mainV = new Group(); g.add(mainV);
+  const mainS = ball(mainV, V(), 0.72, glass(C.secondary, 0.32)); mainS.renderOrder = 3;
+  const mainDots = Array.from({ length: 5 }, (_, k) => ball(mainV, V(Math.cos(k * 1.26) * 0.32, (k % 2 - 0.5) * 0.3, Math.sin(k * 1.26) * 0.32), 0.12, achMat));
+  const V_TOP = V(0, PRE_Y + 2.4, 0), V_DOCK = V(0, PRE_Y + 0.55, 0);
+
+  // --- постсинаптическая мембрана (мышечное волокно) со складками
+  const POST_Y = -1.5;
+  const pg = new BoxGeometry(20, 1.6, 10, 80, 1, 2);
+  const pa = pg.attributes.position;
+  for (let i = 0; i < pa.count; i++) {
+    const x = pa.getX(i), y = pa.getY(i);
+    if (y > 0) pa.setY(i, y - 0.45 * Math.max(0, Math.sin(x * 0.55 + 0.8)) ** 6 - 0.04 * Math.cos(x * 1.3));
+  }
+  pg.computeVertexNormals();
+  const postMat = mat(C.primary, { transparent: true, opacity: 0.42, depthWrite: false, emissive: C.primary.clone(), emissiveIntensity: 0 });
+  const post = new Mesh(pg, postMat); post.position.y = POST_Y - 0.8; post.renderOrder = 1; g.add(post);
+
+  // --- Н-холинорецепторы: 5 субъединиц (α, β, δ, α, γ) вокруг поры
+  const REC = [V(-5.2, 0, 1.4), V(-1.8, 0, -0.9), V(1.8, 0, 1.0), V(5.2, 0, -1.2)];
+  const subMat = [mat(C.primary), mat(C.primary.clone().lerp(C.muted, 0.55))], poreGlow = mat(C.k1, { transparent: true, opacity: 0, emissive: C.k1.clone(), emissiveIntensity: 0.6, depthWrite: false });
+  const nRec = REC.map(p => {
+    const r = new Group(); r.position.set(p.x, POST_Y, p.z); g.add(r);
+    const subs = [0, 1, 2, 3, 4].map(k => {
+      const a = k / 5 * Math.PI * 2, isA = k === 0 || k === 3;
+      const s = new Mesh(new CylinderGeometry(0.3, 0.24, 2.6, 12), isA ? subMat[0] : subMat[1]);
+      r.add(s); return { s, a };
+    });
+    const glow = new Mesh(new CylinderGeometry(0.16, 0.16, 2.8, 10, 1, true), poreGlow); r.add(glow);
+    // центры связывания — на α-субъединицах
+    const sites = [0, 3].map(k => { const a = k / 5 * Math.PI * 2; return V(p.x + Math.cos(a) * 0.62, POST_Y + 2.0, p.z + Math.sin(a) * 0.62); });
+    const na = [0, 1, 2].map(() => ball(g, V(), 0.17, mat(C.k1, { emissive: C.k1.clone(), emissiveIntensity: 0.3 })));
+    return { r, subs, glow, sites, na, p };
+  });
+  const setOpen = (rec, k) => rec.subs.forEach(({ s, a }) => {
+    const R = 0.42 + 0.16 * k;
+    s.position.set(Math.cos(a) * R, 0.45, Math.sin(a) * R);
+    s.rotation.set(Math.sin(a) * 0.12 * k, 0, -Math.cos(a) * 0.12 * k);
+  });
+
+  // --- М-холинорецепторы: 7 спиралей в мембране + G-белок под ней
+  const mRec = REC.map(p => {
+    const r = new Group(); r.position.set(p.x, POST_Y, p.z); g.add(r);
+    for (let k = 0; k < 7; k++) {
+      const a = k / 7 * Math.PI * 2, h = new Mesh(new CylinderGeometry(0.17, 0.17, 2.0, 10), mat(C.primary));
+      h.position.set(Math.cos(a) * 0.58, 0.1, Math.sin(a) * 0.58); h.rotation.set(0, 0, (k % 2 ? 1 : -1) * 0.22); h.rotation.y = a; r.add(h);
+    }
+    const gp = new Group(); gp.position.y = -1.55; r.add(gp);
+    [[0, 0, 0, 0.42], [0.5, -0.15, 0.2, 0.3], [-0.45, -0.1, -0.2, 0.32]].forEach(([x, y, z, s]) => ball(gp, V(x, y, z), s, mat(C.k2)));
+    const atr = ball(r, V(0, 1.15, 0), 1, mat(C.an, { emissive: C.an.clone(), emissiveIntensity: 0.2 })); atr.scale.set(0.36, 0.26, 0.36);
+    const sites = [V(p.x - 0.4, POST_Y + 1.45, p.z), V(p.x + 0.4, POST_Y + 1.45, p.z)];
+    return { r, atr, sites, p };
+  });
+
+  // --- ацетилхолинэстераза в щели (на базальной мембране)
+  const AE = [V(-3.6, -0.75, -1.6), V(3.6, -0.7, -2.6), V(0, -0.8, 2.6), V(-7.2, -0.75, 0), V(7.4, -0.8, 1.2)];
+  const aeMat = mat(C.tertiary, { emissive: C.tertiary.clone(), emissiveIntensity: 0 });
+  AE.forEach((p, i) => {
+    const e = new Group(); e.position.copy(p); g.add(e);
+    [[0, 0, 0, 0.5], [0.42, 0.18, 0.12, 0.36], [-0.36, 0.14, -0.2, 0.38], [0.05, 0.3, -0.35, 0.3]].forEach(([x, y, z, s]) => ball(e, V(x, y, z), s, aeMat));
+    stick(e, V(0, -0.2, 0), V(0, -0.75, 0), 0.06, mat(C.muted));
+  });
+
+  // --- молекулы ацетилхолина (две бусины: ацетил + холин)
+  const mol = () => { const m = new Group(); ball(m, V(-0.13, 0, 0), 0.2, achMat2); ball(m, V(0.17, 0, 0), 0.15, achMat2); g.add(m); return m; };
+  const ACH = Array.from({ length: 16 }, (_, i) => ({ m: mol(), i, ae: AE[i % AE.length], wob: rnd(i, 7) * 6 }));
+  const REL = V(0, PRE_Y - 0.15, 0);
+  // --- дитилин: «гантель» из двух остатков ацетилхолина
+  const ditMat = mat(C.an, { emissive: C.an.clone(), emissiveIntensity: 0.15 });
+  const DIT = nRec.map((rec, i) => {
+    const d = new Group(); g.add(d);
+    const hl = rec.sites[0].distanceTo(rec.sites[1]) / 2;
+    ball(d, V(-hl, 0, 0), 0.27, ditMat); ball(d, V(hl, 0, 0), 0.27, ditMat); stick(d, V(-hl, 0, 0), V(hl, 0, 0), 0.09, ditMat);
+    const [a, b] = rec.sites, mid = a.clone().add(b).multiplyScalar(0.5);
+    d.quaternion.setFromUnitVectors(V(1, 0, 0), b.clone().sub(a).normalize());
+    return { d, mid, from: V(i < 2 ? -11 : 11, 2 + i * 0.4, (i % 2 ? -1 : 1) * 4) };
+  });
+
+  let mode = 'norm', time = 3.4;
+  const tmp = V(), tmp2 = V();
+  function draw(T) {
+    const t = T, m = mode, isN = m !== 'atropine';
+    nRec.forEach(r => { r.r.visible = isN; r.na.forEach(n => (n.visible = false)); });
+    mRec.forEach(r => { r.r.visible = !isN; r.atr.visible = m === 'atropine'; });
+    // нервный импульс: Ca²⁺ входит в окончание (не для дитилина — он вводится в кровь)
+    const nerve = m !== 'ditilin';
+    preMat.emissiveIntensity = nerve && t > 0.05 && t < 1.2 ? 0.55 * Math.sin(seg(t, 0.05, 1.2) * Math.PI) : 0;
+    ca.forEach(c => {
+      const k = ease(seg(t, 0.1 + c.d, 0.9 + c.d));
+      c.m.visible = nerve && t > 0.1 + c.d && t < 2;
+      c.m.position.lerpVectors(c.from, c.to, k);
+      c.m.scale.setScalar(0.2 * (1 - seg(t, 1.6, 2)) + 1e-3);
+    });
+    // пузырёк: подходит к мембране и сливается с ней (экзоцитоз), потом образуется заново
+    const v = ease(seg(t, 0.8, 1.6)), fuse = seg(t, 1.6, 1.95), back = seg(t, 6.5, 7.4);
+    mainV.visible = nerve && (t < 1.95 || t > 6.5);
+    if (t < 6.5) mainV.position.lerpVectors(V_TOP, V_DOCK, v); else mainV.position.copy(V_TOP);
+    mainV.scale.set(1 + fuse * 0.5, 1 - fuse * 0.85, 1 + fuse * 0.5);
+    if (t > 6.5) mainV.scale.setScalar(Math.max(0.01, back));
+    mainDots.forEach(d => (d.visible = t < 1.7 || t > 6.5));
+    // ацетилхолин: выход в щель, диффузия к рецепторам, отрыв, гидролиз ацетилхолинэстеразой
+    const sites = isN ? nRec.flatMap(r => r.sites) : mRec.flatMap(r => r.sites);
+    let opened = false;
+    ACH.forEach(a => {
+      const { i } = a, bound = m === 'norm' && i < 8;
+      const site = sites[i % sites.length];
+      const k = ease(seg(t, 1.7 + i * 0.04, 2.9 + i * 0.05));
+      if (bound) tmp.copy(site);
+      else if (m === 'atropine' && i < 8) tmp.copy(site).add(tmp2.set(Math.cos(i * 2.1) * 0.9, 0.55 + (i % 3) * 0.25, Math.sin(i * 2.1) * 0.9));   // место занято — рядом
+      else tmp.set(Math.cos(i * 0.9) * (2 + (i % 4) * 1.6), -0.1 + (i % 3) * 0.35, Math.sin(i * 1.7) * 2.6);
+      a.m.position.lerpVectors(REL, tmp, k);
+      // броуновское движение по дороге и у мембраны
+      const jig = (1 - k) * 0.8 + (bound && t > 2.9 && t < 4.6 ? 0 : 0.25);
+      a.m.position.x += Math.sin(t * 2.3 + a.wob) * jig; a.m.position.z += Math.cos(t * 1.9 + a.wob * 1.3) * jig; a.m.position.y += Math.sin(t * 3.1 + a.wob) * jig * 0.4;
+      // к ферменту
+      const go = ease(seg(t, 4.6 + (bound ? 0.3 : 0) + i * 0.02, 5.4 + (bound ? 0.3 : 0) + i * 0.02));
+      if (go > 0) a.m.position.lerp(a.ae, go);
+      const cut = seg(t, 5.3 + (bound ? 0.3 : 0), 5.9 + (bound ? 0.3 : 0));
+      a.m.visible = nerve && t > 1.7 && cut < 1;
+      a.m.children[0].position.x = -0.13 - cut * 0.5; a.m.children[1].position.x = 0.17 + cut * 0.5;   // гидролиз: ацетат + холин
+      a.m.rotation.y = t * 0.8 + i;
+    });
+    // рецепторы и ионы Na⁺
+    const open = m === 'norm' ? clamp(seg(t, 2.8, 3.1) - seg(t, 5.2, 5.6)) : m === 'ditilin' ? seg(t, 1.5, 1.9) : 0;
+    nRec.forEach((r, ri) => {
+      setOpen(r, ease(open));
+      r.glow.material.opacity = open * 0.35;
+      if (open > 0.6) r.na.forEach((n, j) => {
+        const ph = (t * 0.9 + j / 3 + ri * 0.17) % 1;
+        n.visible = true; n.position.set(r.p.x + Math.sin(ph * 9 + j) * 0.06, POST_Y + 1.9 - ph * 4.6, r.p.z);
+        n.scale.setScalar(0.17 * clamp(Math.min(ph, 1 - ph) * 6));
+      });
+      opened ||= open > 0.6;
+    });
+    postMat.emissiveIntensity = m === 'norm' ? open * 0.5 : m === 'ditilin' ? open * 0.3 + 0.12 * Math.sin(t * 3) * open : 0;
+    if (m === 'ditilin') postMat.emissive.copy(C.k2); else postMat.emissive.copy(C.primary);
+    // дитилин прилетает из крови, занимает оба центра и остаётся
+    DIT.forEach((d, i) => {
+      d.d.visible = m === 'ditilin';
+      const k = ease(seg(t, 0.2 + i * 0.18, 1.5 + i * 0.12));
+      d.d.position.lerpVectors(d.from, d.mid, k);
+    });
+    // ацетилхолинэстераза: работает (норма, атропин) или «бессильна» (дитилин)
+    const busy = t > 4.6 && t < 6.2;
+    aeMat.emissive.copy(m === 'ditilin' ? C.an : C.tertiary);
+    aeMat.emissiveIntensity = busy ? 0.25 + 0.25 * Math.sin(t * 9) : 0;
+  }
+  S.tick(() => draw(time));
+  S.fit(8.8, 5.4, true);
+  draw(time);
+  return {
+    set(s) { if (s && typeof s === 'object') { if (s.mode) mode = s.mode; if (typeof s.t === 'number') time = s.t; } S.kick(); },
+    destroy: S.destroy
+  };
+}
+
+const SCENES = { levels, helix, sheet, zipper, zinc, ribonuclease, synapse };
 
 function webgl() {
   try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }

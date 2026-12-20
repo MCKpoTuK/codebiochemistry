@@ -370,8 +370,9 @@
     const sec = P.sections.find(s => s.n === pg.section);
     const i = P.pages.indexOf(pg), prev = P.pages[i - 1], next = P.pages[i + 1];
     const k = sec.pages.indexOf(pg.id) + 1;
+    const pathoN = (pg.html.match(/class="patho"/g) || []).length;
     view.innerHTML = `<div class="screen single topic"><article class="stage">
-      <header class="head"><span class="eyebrow">Раздел ${sec.n} · ${sec.title}${sec.pages.length > 1 ? ` · тема ${k} из ${sec.pages.length}` : ''}</span><h1>${pg.title}</h1>${pg.lead ? `<p class="sub">${pg.lead}</p>` : ''}</header>
+      <header class="head"><span class="eyebrow">Раздел ${sec.n} · ${sec.title}${sec.pages.length > 1 ? ` · тема ${k} из ${sec.pages.length}` : ''}</span><h1>${pg.title}</h1>${pg.lead ? `<p class="sub">${pg.lead}</p>` : ''}${pathoN ? `<button class="patho-jump" type="button"><span aria-hidden="true">⚠</span> ${pathoN > 1 ? `Нарушения · ${pathoN}` : 'Нарушение'}</button>` : ''}</header>
       <div class="t-content">${pg.html}</div>
       <nav class="pager" aria-label="Соседние темы">
         ${prev ? `<a class="pg prev sl" href="#${prev.id}"><small>Назад</small><b>${prev.short || prev.title}</b></a>` : '<span></span>'}
@@ -379,6 +380,13 @@
       </nav>
     </article></div>`;
     const stop = window.TOPIC ? window.TOPIC.mount(view.querySelector('.t-content'), P) : null;
+    const pj = view.querySelector('.patho-jump');
+    if (pj) pj.addEventListener('click', () => {   // «⚠ Нарушения»: раскрыть первую карточку и прокрутить к ней
+      const d = view.querySelector('details.patho'); if (!d) return;
+      d.open = true;
+      d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+      d.querySelector('summary').focus({ preventScroll: true });
+    });
     let io = null;
     if ('IntersectionObserver' in window) {
       io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { mark('p:' + pg.id); io.disconnect(); } });
