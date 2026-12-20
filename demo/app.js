@@ -60,6 +60,21 @@
     renderToc();
   }
 
+  /* Реальная высота верхней и нижней панелей → CSS-переменные (крупный шрифт, зум) */
+  if ('ResizeObserver' in window) {
+    const rootStyle = document.documentElement.style;
+    const measure = () => {
+      const side = $('.side'), top = $('#top');
+      const fixed = side && getComputedStyle(side).position === 'fixed';
+      rootStyle.setProperty('--nav-h', (fixed ? side.offsetHeight : 0) + 'px');
+      if (top) rootStyle.setProperty('--top-h', top.offsetHeight + 'px');
+    };
+    const ro = new ResizeObserver(measure);
+    [$('.side'), $('#top')].forEach(el => el && ro.observe(el));
+    addEventListener('resize', measure);
+    measure();
+  }
+
   /* ---------------- Оглавление модуля (drawer + нижний лист) ---------------- */
   const ICK = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   const ILK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';

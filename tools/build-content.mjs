@@ -156,7 +156,9 @@ function renderDirective(kind, mod, arg, body, md, where) {
     }
     case 'widget': {
       const [name, ...rest] = arg.split(/\s+/);
-      return `<div class="widget" data-widget="${escapeAttr(name)}" data-arg="${escapeAttr(rest.join(' '))}"></div>`;
+      // содержимое блока — запасной вариант (например, рисунок), если виджет не запустился
+      const fb = [].concat(body).join("\n").trim() ? `<div class="widget-fallback">${renderBlocks(body, md, where)}</div>` : '';
+      return `<div class="widget" data-widget="${escapeAttr(name)}" data-arg="${escapeAttr(rest.join(' '))}">${fb}</div>`;
     }
     default: throw new Error(`${where}: неизвестный блок ":::${kind}"`);
   }

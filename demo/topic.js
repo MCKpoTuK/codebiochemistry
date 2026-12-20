@@ -340,7 +340,195 @@
     paint();
   }
 
-  const WIDGETS = { 'aa-grid': aaGrid, 'aa-tree': aaTree, chain, oligomer, ligand, denature, steps };
+  /* ---------- 3D-модели (three.js, demo/vendor/mol3d.js грузится по требованию) ---------- */
+  let mol3dLoad = null;
+  function loadMol3d() {
+    if (window.MOL3D) return Promise.resolve(window.MOL3D);
+    return (mol3dLoad ||= new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = 'vendor/mol3d.js'; s.onload = () => ok(window.MOL3D); s.onerror = fail;
+      document.head.appendChild(s);
+    }));
+  }
+  const M3 = {
+    levels: {
+      t: 'Уровни структуры белка',
+      ctl: [['1', 'Первичная'], ['2', 'Вторичная'], ['3', 'Третичная'], ['4', 'Четвертичная']],
+      cap: ['Первичная: аминокислотные остатки соединены пептидными связями в линейную цепь. Цвет бусины — класс радикала.',
+        'Вторичная: цепь закручивается в α-спираль. Пунктир — водородные связи между C=O и N–H остова через каждые 4 остатка.',
+        'Третичная: участки цепи сближаются и укладываются в компактную глобулу.',
+        'Четвертичная: несколько полипептидных цепей — протомеров — объединяются в олигомер. Каждый протомер — своим цветом.']
+    },
+    helix: { t: 'α-спираль', cap: 'Остов закручен в спираль: 3,6 остатка на виток. Пунктир — водородные связи C=O остатка n с N–H остатка n+4, они идут вдоль оси спирали. Зелёные шары — радикалы, они смотрят наружу.' },
+    sheet: { t: 'β-структура', ctl: [['anti', 'Антипараллельная'], ['par', 'Параллельная']], cap: ['Соседние участки идут навстречу друг другу; на концах — β-изгибы. Пунктир — водородные связи между участками.', 'Все участки идут в одном направлении (стрелки — от N- к C-концу). Пунктир — водородные связи.'] },
+    zipper: { t: 'Лейциновая застёжка-молния', cap: 'Две α-спирали разных белков сцепляются гидрофобными радикалами лейцина (оранжевые), которые стоят через каждые 7 остатков.' },
+    zinc: { t: 'Цинковый палец', cap: 'Ион Zn²⁺ (серый) удерживают атомы серы двух цистеинов (жёлтые) и атомы азота двух гистидинов (синие). α-спираль «пальца» входит в бороздку ДНК.' },
+    ribonuclease: { t: 'Рибонуклеаза: денатурация и ренатурация', cap: 'Жёлтые бусины — цистеины, жёлтые палочки — 4 дисульфидные связи нативной молекулы.' }
+  };
+  function mol3d(el, P, arg) {
+    const kind = arg.split(/\s+/)[0], cfg = M3[kind];
+    if (!cfg) return;
+    const fb = el.querySelector('.widget-fallback');
+    const hint = matchMedia('(hover: hover)').matches ? 'Потяните мышью, чтобы повернуть' : 'Ведите пальцем вбок, чтобы повернуть';
+    const ui = document.createElement('div');
+    ui.className = 'm3';
+    const controls = kind === 'helix'
+      ? `<div class="fchips"><button type="button" class="fchip sl" data-tg="hb" aria-pressed="true">Водородные связи</button><button type="button" class="fchip sl" data-tg="radicals" aria-pressed="true">Радикалы</button></div>`
+      : kind === 'zipper' ? `<div class="w-ctrl"><button type="button" class="btn tonal sl" data-on="1">Расстегнуть</button></div>`
+      : kind === 'zinc' ? `<div class="w-ctrl"><button type="button" class="btn tonal sl" data-on="1">Отделить от ДНК</button></div>`
+      : kind === 'ribonuclease' ? `<div class="w-ctrl"><button type="button" class="btn sl" data-rs="den">Добавить мочевину и β-меркаптоэтанол</button><button type="button" class="btn tonal sl" data-rs="nat" disabled>Удалить агенты</button></div>`
+      : cfg.ctl ? `<div class="fchips" role="group" aria-label="${cfg.t}">${cfg.ctl.map(([v, t], i) => `<button type="button" class="fchip sl" data-v="${v}" aria-pressed="${i === 0}">${t}</button>`).join('')}${kind === 'levels' ? '<button type="button" class="fchip sl play" data-play>▶ По порядку</button>' : ''}</div>` : '';
+    ui.innerHTML = `<div class="m3-view" role="img" aria-label="3D-модель: ${cfg.t}"><span class="m3-badge">3D</span><span class="m3-load">Загрузка модели…</span></div>
+      <p class="m3-hint">${hint}</p>${controls}<p class="w-status m3-cap" aria-live="polite">${Array.isArray(cfg.cap) ? cfg.cap[0] : cfg.cap}</p>`;
+    el.prepend(ui);
+    el.classList.add('is-3d');
+    const view = ui.querySelector('.m3-view'), cap = ui.querySelector('.m3-cap');
+    let api = null, dead = false, timer = 0;
+    const fail = () => { el.classList.remove('is-3d'); ui.remove(); };
+    loadMol3d().then(M => {
+      if (dead) return;
+      api = M && M.mount(view, kind, {});
+      if (!api) return fail();
+      view.querySelector('.m3-load').remove();
+      if (kind === 'helix') api.set({ hb: true, radicals: true });
+    }).catch(fail);
+    const helixState = { hb: true, radicals: true };
+    ui.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b || !api) return;
+      if (b.dataset.tg) {
+        helixState[b.dataset.tg] = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', helixState[b.dataset.tg]); api.set({ ...helixState });
+      } else if (b.dataset.on) {
+        const on = b.dataset.on !== '1';
+        b.dataset.on = on ? '1' : '0';
+        b.textContent = kind === 'zipper' ? (on ? 'Расстегнуть' : 'Застегнуть') : (on ? 'Отделить от ДНК' : 'Связать с ДНК');
+        api.set(on);
+      } else if (b.dataset.rs) {
+        const den = b.dataset.rs === 'den';
+        api.set(den ? 'den' : 'nat');
+        ui.querySelector('[data-rs="den"]').disabled = den; ui.querySelector('[data-rs="nat"]').disabled = !den;
+        cap.innerHTML = den ? '<span class="badge-s bad">Денатурирована</span> Мочевина разрушила водородные связи, β-меркаптоэтанол — дисульфидные мостики. Цепь развернулась, активность утрачена. Первичная структура сохранена.'
+          : '<span class="badge-s ok">Нативная конформация</span> Агенты удалены: цепь сама свернулась в конформацию с наименьшей свободной энергией, дисульфидные связи восстановились, функция вернулась.';
+      } else if (b.dataset.v || b.dataset.play !== undefined) {
+        const chips = [...ui.querySelectorAll('[data-v]')];
+        const pick = i => { chips.forEach((c, j) => c.setAttribute('aria-pressed', j === i)); cap.textContent = cfg.cap[i]; api.set(kind === 'levels' ? i : chips[i].dataset.v); };
+        clearTimeout(timer);
+        if (b.dataset.play !== undefined) {
+          let i = 0; const run = () => { pick(i); if (++i < chips.length) timer = setTimeout(run, 2600); };
+          run();
+        } else pick(chips.indexOf(b));
+      }
+    });
+    return () => { dead = true; clearTimeout(timer); if (api) api.destroy(); };
+  }
+
+  /* ---------- Синапс: передача сигнала, атропин, дитилин (анимированная SVG-схема) ---------- */
+  function synapse(el, P, arg) {
+    const fixed = ['atropine', 'ditilin'].includes(arg) ? arg : null;
+    let mode = fixed || 'norm';
+    const fb = el.querySelector('.widget-fallback');
+    const box = document.createElement('div');
+    box.className = 'syn';
+    const ach = Array.from({ length: 6 }, (_, i) => `<g class="ach" data-i="${i}"><circle r="6"/><text dy="3.2">+</text></g>`).join('');
+    box.innerHTML = `<svg class="syn-svg" viewBox="0 0 400 300" role="img" aria-label="Схема синапса">
+        <path class="pre" d="M60 -2 V78 Q60 124 112 124 H288 Q340 124 340 78 V-2 Z"/>
+        <text class="lbl" x="200" y="18" text-anchor="middle">аксон (пресинаптическое окончание)</text>
+        <g class="ca">${[0, 1, 2].map(i => `<g class="ion" data-i="${i}"><circle r="7"/><text dy="3">Ca²⁺</text></g>`).join('')}</g>
+        <g class="ves" data-v="0"><circle cx="130" cy="72" r="17"/></g><g class="ves" data-v="1"><circle cx="270" cy="72" r="17"/></g>
+        <g class="ves main"><circle r="18"/>${[[-6, -5], [6, -5], [-6, 6], [6, 6]].map(([x, y]) => `<circle class="vd" cx="${x}" cy="${y}" r="3.6"/>`).join('')}</g>
+        <text class="lbl sm" x="372" y="166" text-anchor="end">синаптическая щель</text>
+        <path class="post" d="M0 214 Q200 196 400 214 V302 H0 Z"/>
+        <text class="lbl" x="200" y="290" text-anchor="middle">мышечная клетка (постсинаптическая мембрана)</text>
+        ${[150, 250].map((x, i) => `<g class="rec" data-r="${i}" transform="translate(${x} 205)"><path d="M-22 0 V-14 Q-22 -20 -15 -20 H-9 V-6 A9 9 0 0 0 9 -6 V-20 H15 Q22 -20 22 -14 V0 Z"/></g>`).join('')}
+        <text class="lbl sm rec-l" x="200" y="246" text-anchor="middle">${mode === 'ditilin' || mode === 'norm' ? 'Н-холинорецепторы' : 'М-холинорецепторы'}</text>
+        <g class="blk-mol">${[150, 250].map((x, i) => `<g class="atr" data-i="${i}" transform="translate(${x} 196)"><rect x="-10" y="-9" width="20" height="18" rx="5"/></g>`).join('')}</g>
+        <g class="dit-mol">${[150, 250].map((x, i) => `<g class="dit" data-i="${i}"><line x1="-9" y1="0" x2="9" y2="0"/><circle cx="-9" r="6.5"/><circle cx="9" r="6.5"/></g>`).join('')}</g>
+        ${ach}
+        <g class="ache" transform="translate(330 188)"><circle r="13"/><text dy="3.5">АХЭ</text></g>
+      </svg>
+      <div class="w-ctrl">${fixed ? '' : `<div class="fchips" role="group" aria-label="Что попадает в синапс">${[['norm', 'Ацетилхолин'], ['atropine', 'Атропин'], ['ditilin', 'Дитилин']].map(([v, t]) => `<button type="button" class="fchip sl" data-m="${v}" aria-pressed="${v === mode}">${t}</button>`).join('')}</div>`}
+        <button type="button" class="btn tonal sl" data-pp>Пауза</button></div>
+      <p class="w-status syn-st" aria-live="polite"></p>`;
+    el.prepend(box);
+    if (fb) fb.hidden = true;
+    const svg = box.querySelector('svg'), st = box.querySelector('.syn-st'), pp = box.querySelector('[data-pp]');
+    const q = s => [...svg.querySelectorAll(s)];
+    const ions = q('.ion'), vMain = svg.querySelector('.ves.main'), achs = q('.ach'), recs = q('.rec'), atrs = q('.atr'), dits = q('.dit'), ache = svg.querySelector('.ache'), post = svg.querySelector('.post'), recL = svg.querySelector('.rec-l');
+    const T = 8;
+    const seg = (t, a, b) => clamp01((t - a) / (b - a));
+    function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+    const E = x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+    const targets = [[150, 192], [250, 192], [120, 172], [205, 182], [280, 176], [175, 168]];
+    const TEXT = {
+      norm: [[0, 'Нервный импульс: в окончание входят ионы Ca²⁺.'], [1, 'Пузырёк с ацетилхолином сливается с мембраной.'], [1.8, 'Ацетилхолин выходит в синаптическую щель.'], [3, 'Ацетилхолин связался с холинорецепторами: каналы открыты, мышца сокращается.'], [4.8, 'Ацетилхолинэстераза расщепляет ацетилхолин — рецептор освобождается, мышца расслабляется.']],
+      atropine: [[0, 'Атропин заранее занял М-холинорецепторы.'], [1, 'Нервный импульс: пузырёк с ацетилхолином сливается с мембраной.'], [1.8, 'Ацетилхолин выходит в щель, но место в активном центре занято.'], [3, 'Ацетилхолин не может связаться: гладкая мышца не сокращается — спазмолитический эффект.'], [4.8, 'Свободный ацетилхолин расщепляется ацетилхолинэстеразой. Атропин остаётся на рецепторе.']],
+      ditilin: [[0, 'Дитилин поступает в синапс и связывается с Н-холинорецепторами вместо ацетилхолина.'], [1.8, 'Каналы открываются: возникает деполяризация.'], [3, 'Ацетилхолинэстераза не разрушает дитилин — он долго остаётся на рецепторе.'], [4.8, 'Мембрана постоянно деполяризована, новые импульсы не проходят — стойкое расслабление мышцы.']]
+    };
+    let t0 = performance.now(), paused = reduced(), tp = 3.4, raf = 0, last = '';
+    function draw(t) {
+      const m = mode;
+      // Ca²⁺
+      ions.forEach((g, i) => { const k = seg(t, 0.1 + i * 0.15, 0.9 + i * 0.15); g.setAttribute('transform', `translate(${40 + k * (110 + i * 50)} ${40 + i * 22 + k * 30})`); g.style.opacity = t < 1.6 ? (k > 0 ? 1 : 0) : 1 - seg(t, 1.6, 2); });
+      svg.classList.toggle('impulse', t > 0.05 && t < 1.2);
+      // пузырёк: спуск и слияние
+      const v = seg(t, 0.8, 1.6);
+      vMain.setAttribute('transform', `translate(200 ${62 + E(v) * 46})`);
+      vMain.style.opacity = t < 1.6 ? 1 : t < 6.5 ? 1 - seg(t, 1.6, 1.9) : seg(t, 6.5, 7.4);
+      // ацетилхолин
+      const bindOk = m === 'norm';
+      achs.forEach((g, i) => {
+        const k = E(seg(t, 1.7 + i * 0.06, 2.9 + i * 0.06));
+        let [tx, ty] = targets[i];
+        if (!bindOk && i < 2) { tx = i ? 268 : 132; ty = 176; }
+        const x = 200 + (tx - 200) * k, y = 122 + (ty - 122) * k + (t > 2.9 && !(bindOk && i < 2) ? Math.sin(t * 3 + i) * 3 : 0);
+        g.setAttribute('transform', `translate(${x} ${y})`);
+        const cut = seg(t, 4.8 + (bindOk && i < 2 ? 0.4 : 0), 5.6 + (bindOk && i < 2 ? 0.4 : 0));
+        g.style.opacity = t < 1.7 ? 0 : 1 - cut;
+      });
+      // рецепторы
+      const on = m === 'norm' ? (t > 2.9 && t < 5.4) : m === 'ditilin' ? t > 1.6 : false;
+      recs.forEach(r => { r.classList.toggle('is-on', on); r.classList.toggle('is-block', m === 'atropine'); });
+      post.classList.toggle('is-on', m === 'norm' && on);
+      post.classList.toggle('is-dep', m === 'ditilin' && t > 1.6);
+      // атропин сидит в рецепторах
+      atrs.forEach(a => { a.style.display = m === 'atropine' ? '' : 'none'; });
+      // дитилин: прилетает сбоку и остаётся
+      dits.forEach((d, i) => {
+        d.style.display = m === 'ditilin' ? '' : 'none';
+        const k = E(seg(t, 0.2 + i * 0.2, 1.6 + i * 0.2));
+        const x0 = i ? 400 : 0, x1 = i ? 250 : 150;
+        d.setAttribute('transform', `translate(${x0 + (x1 - x0) * k} ${160 + (194 - 160) * k})`);
+      });
+      // ацетилхолинэстераза работает
+      ache.classList.toggle('is-on', t > 4.6 && t < 6.2);
+      ache.classList.toggle('is-fail', m === 'ditilin' && t > 4.6 && t < 6.2);
+      recL.textContent = m === 'atropine' ? 'М-холинорецепторы' : 'Н-холинорецепторы';
+      const msg = (TEXT[m].filter(([a]) => t >= a).pop() || TEXT[m][0])[1];
+      if (msg !== last) { st.textContent = msg; last = msg; }
+    }
+    let visible = false;
+    const loop = now => {
+      raf = 0;
+      const t = paused ? tp : Math.max(0, (now - t0) / 1000) % T;
+      if (!paused) tp = t;
+      draw(t);
+      if (!paused && visible && !document.hidden) raf = requestAnimationFrame(loop);
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
+    const io = new IntersectionObserver(es => { visible = es.some(e => e.isIntersecting); if (visible) kick(); });
+    io.observe(svg);
+    pp.textContent = paused ? '▶ Запустить' : 'Пауза';
+    box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.m) { mode = b.dataset.m; box.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', x === b)); t0 = performance.now(); tp = 0; last = ''; kick(); }
+      if (b.dataset.pp !== undefined) { paused = !paused; if (!paused) t0 = performance.now() - tp * 1000; pp.textContent = paused ? '▶ Запустить' : 'Пауза'; kick(); }
+    });
+    draw(tp); kick();
+    return () => { cancelAnimationFrame(raf); io.disconnect(); };
+  }
+
+  const WIDGETS = { 'aa-grid': aaGrid, 'aa-tree': aaTree, chain, oligomer, ligand, denature, steps, mol3d, synapse };
 
   function mount(root, P) {
     const stops = [mathInteractions(root)];

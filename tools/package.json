@@ -2,7 +2,15 @@
   "name": "biochem-content-build",
   "private": true,
   "type": "module",
-  "description": "Сборка учебного контента: Markdown + LaTeX (KaTeX, mhchem) -> demo/content.js",
-  "scripts": { "build": "node build-content.mjs" },
-  "dependencies": { "katex": "^0.16.11", "marked": "^14.1.0" }
+  "description": "Сборка учебного контента (Markdown + LaTeX -> demo/content.js) и 3D-моделей (three.js -> demo/vendor/mol3d.js)",
+  "scripts": {
+    "build": "node build-content.mjs && npm run build:3d",
+    "build:3d": "esbuild src/mol3d.js --bundle --minify --format=iife --target=es2020 --legal-comments=none --outfile=../demo/vendor/mol3d.js"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "katex": "^0.16.11",
+    "marked": "^14.1.0",
+    "three": "^0.187.0"
+  }
 }

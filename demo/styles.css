@@ -992,3 +992,116 @@ kbd {
 .crumbs li:first-child, .crumbs li:last-child { flex-shrink: 0; max-width: 46%; }
 .crumbs li > a, .crumbs li:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .crumbs li > a { display: block; min-width: 0; }
+
+/* =====================================================================
+   Устойчивость к масштабу: увеличенный шрифт системы, зум браузера,
+   альбомная ориентация телефона. Высота элементов с текстом — минимальная,
+   а не фиксированная: при крупном шрифте кнопка растёт, а не обрезает текст.
+   ===================================================================== */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.nav a, .back, .menu button, .focus-exit { height: auto; min-height: 48px; }
+.back { min-height: 40px; }
+.chip, .fchip, .seg { height: auto; min-height: 32px; padding-block: 4px; }
+.pill { height: auto; min-height: 22px; padding-block: 3px; }
+.btn, .cta { padding-block: 6px; line-height: 1.25; text-align: center; }
+.cta { max-width: 100%; white-space: normal; }
+.fchip, .btn { white-space: normal; }
+.seg { white-space: nowrap; }
+.card-b > .cta, .card .cta { align-self: stretch; }
+.w-ctrl > *, .fchips > * { max-width: 100%; }
+.tn-c { height: auto; min-height: 22px; }
+.aa-one { flex: none; }
+
+/* Пейджер: на узких экранах — одна колонка, «Далее» первой */
+@media (max-width: 479px) {
+  .pager { grid-template-columns: minmax(0, 1fr); }
+  .pager .pg.next { order: -1; }
+  .pager > span:empty { display: none; }
+}
+
+/* Низкие экраны (телефон в альбомной ориентации, ноутбук с зумом 150–200 %) */
+@media (max-height: 560px) and (min-width: 640px) {
+  .top { min-height: 52px; padding-block: 4px; }
+  .side { gap: 4px; padding-block: 8px; overflow-y: auto; }
+  .side .logo { display: none; }
+}
+@media (max-height: 560px) and (min-width: 640px) and (max-width: 959px) {
+  .nav { gap: 2px; }
+  .nav a { min-height: 0; gap: 2px; font-size: 11px; }
+  .nav a svg { padding: 2px 14px; width: 22px; height: 22px; }
+}
+@media (max-height: 560px) {
+  .snackbar, .focus-exit { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .aa-detail { position: static; }
+  .toolbar { position: static; }
+}
+/* Нижняя панель на телефоне: при крупном шрифте подписи переносятся, а не обрезаются */
+@media (max-width: 639px) {
+  .nav a { min-height: 56px; line-height: 1.15; overflow-wrap: anywhere; padding-inline: 2px; }
+  .app { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (max-width: 639px) {
+  .app { padding-bottom: calc(var(--nav-h, 80px) + 16px); }
+  .snackbar { bottom: calc(var(--nav-h, 80px) + 12px); }
+}
+.toolbar { top: calc(env(safe-area-inset-top, 0px) + var(--top-h, 64px) + 8px); }
+.aa-detail { top: calc(var(--top-h, 64px) + 16px); }
+.t-content h2 { scroll-margin-top: calc(var(--top-h, 64px) + 16px); }
+@media (max-width: 639px) {
+  .nav a { overflow-wrap: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: clamp(10px, 3vw, 12px); letter-spacing: -.01em; }
+  .nav a > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  /* панель гликолиза на телефоне не липнет: иначе закрывает полэкрана */
+  .toolbar { position: static; }
+  .toolbar .btn { padding-inline: 12px; }
+}
+.ledger { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+.ledger > * { min-width: 0; }
+@media (max-width: 639px) { .pill { white-space: normal; text-align: center; line-height: 1.15; } .rxn .cof { min-width: 0; } }
+@media (min-width: 640px) and (max-width: 959px) {
+  .nav a { white-space: normal; overflow-wrap: break-word; hyphens: auto; line-height: 1.1; padding-inline: 4px; }
+}
+
+/* ---------- 3D-модели ---------- */
+.widget.is-3d > .widget-fallback { display: none; }
+.widget-fallback .fig { margin: 0; }
+.m3 { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.m3-view { position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: min(62vh, 520px); border-radius: var(--md-shape-l); overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 40%, var(--md-surface-container-lowest), var(--md-surface-container)); box-shadow: inset 0 0 0 1px var(--md-outline-variant); }
+.split .m3-view { aspect-ratio: 1; }
+.m3-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; cursor: grab; }
+.m3-canvas:active { cursor: grabbing; }
+.m3-badge { position: absolute; top: 10px; left: 10px; z-index: 1; padding: 2px 8px; border-radius: var(--md-shape-xs); background: var(--md-secondary-container); color: var(--md-on-secondary-container); font: 800 11px/1.4 var(--f-text); letter-spacing: .06em; pointer-events: none; }
+.m3-load { position: absolute; inset: 0; display: grid; place-items: center; color: var(--md-on-surface-variant); font-size: 14px; }
+.m3-hint { font-size: 12.5px; color: var(--md-on-surface-variant); margin: -4px 0 0; }
+.fchip.play { color: var(--md-primary); }
+@media (max-width: 639px) { .m3-view, .split .m3-view { aspect-ratio: 1; max-height: 70vh; } }
+
+/* ---------- Синапс ---------- */
+.syn { display: flex; flex-direction: column; gap: 10px; }
+.syn-svg { width: 100%; max-width: 520px; align-self: center; height: auto; font-family: var(--f-text); }
+.syn-svg .pre { fill: color-mix(in srgb, var(--md-secondary) 16%, var(--md-surface-container-lowest)); stroke: var(--md-secondary); stroke-width: 2; transition: fill .3s; }
+.syn-svg.impulse .pre { fill: color-mix(in srgb, var(--md-secondary) 34%, var(--md-surface-container-lowest)); }
+.syn-svg .post { fill: var(--md-primary-container); stroke: var(--md-primary); stroke-width: 2; transition: fill .3s; }
+.syn-svg .post.is-on { fill: color-mix(in srgb, var(--md-primary) 45%, var(--md-primary-container)); }
+.syn-svg .post.is-dep { fill: color-mix(in srgb, var(--k-2) 30%, var(--md-primary-container)); }
+.syn-svg .lbl { font-size: 12px; font-weight: 600; fill: var(--md-on-surface-variant); }
+.syn-svg .lbl.sm { font-size: 11px; }
+.syn-svg .ves circle:first-child { fill: var(--md-surface-container-lowest); stroke: var(--md-secondary); stroke-width: 1.6; }
+.syn-svg .ves .vd { fill: var(--md-tertiary); stroke: none; }
+.syn-svg .ion circle { fill: var(--k-4); } .syn-svg .ion text { font-size: 6px; font-weight: 800; fill: #fff; text-anchor: middle; }
+.syn-svg .ach circle { fill: var(--md-tertiary); } .syn-svg .ach text { font-size: 10px; font-weight: 800; fill: #fff; text-anchor: middle; }
+.syn-svg .rec path { fill: var(--md-outline); transition: fill .25s; }
+.syn-svg .rec.is-on path { fill: var(--md-primary); }
+.syn-svg .rec.is-block path { fill: var(--md-outline); }
+.syn-svg .atr rect { fill: var(--k-3); stroke: color-mix(in srgb, var(--k-3) 60%, #000); stroke-width: 1; }
+.syn-svg .dit circle { fill: var(--k-2); } .syn-svg .dit line { stroke: var(--k-2); stroke-width: 3; }
+.syn-svg .ache circle { fill: var(--md-surface-container-high); stroke: var(--md-outline); stroke-width: 1.5; transition: fill .2s; }
+.syn-svg .ache text { font-size: 8px; font-weight: 800; fill: var(--md-on-surface-variant); text-anchor: middle; }
+.syn-svg .ache.is-on circle { fill: color-mix(in srgb, var(--md-secondary) 30%, var(--md-surface-container-high)); stroke: var(--md-secondary); }
+.syn-svg .ache.is-fail circle { fill: color-mix(in srgb, var(--md-error) 18%, var(--md-surface-container-high)); stroke: var(--md-error); }
+.syn-st { min-height: 2.8em; }
+@media (max-width: 639px) {
+  .nav a { font-size: clamp(9.5px, 2.75vw, 11.5px); letter-spacing: -.02em; padding-inline: 0; }
+  .m3-view, .split .m3-view { aspect-ratio: 4 / 3.4; }
+}
+@media (max-width: 639px) { .nav a, .nav a > span { overflow: visible; text-overflow: clip; } }
