@@ -34,7 +34,7 @@
       <a href="#molecules" data-nav="molecules"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><circle cx="12" cy="6" r="3"/><path d="M12 6 6 18M12 6l6 12M6 18h12" stroke="currentColor" stroke-width="2" fill="none"/></svg><span class="l">Строение веществ</span><span class="s">Вещества</span></a>
       <a href="#about" data-nav="about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 10.5v6M12 7.2v.1" stroke="var(--nav-ico-inv)" stroke-width="2.4" stroke-linecap="round"/></svg><span class="l">О модуле</span><span class="s">О модуле</span></a>
     </nav>
-    <p class="side-note"><span class="mascot cards" aria-hidden="true"></span><span>Демо-версия. Полностью доступен раздел «Гликолиз».</span></p>
+    <p class="side-note"><span class="mascot cards" aria-hidden="true"></span><span>Демо-версия. Полностью доступен раздел «Гликолиз». <button class="linkish" id="keysLink">Горячие клавиши <kbd>?</kbd></button></span></p>
   </aside>
 
   <div class="main">
@@ -46,7 +46,9 @@
         <span class="bar" role="progressbar" aria-label="Прогресс модуля" aria-valuemin="0" aria-valuemax="100" id="bar"><span id="barFill"></span></span>
         <span class="pct" id="pct">0%</span>
       </div>
-      <button class="icon-btn sl" id="themeBtn" popovertarget="themeMenu" aria-label="Тема оформления" title="Тема оформления"><svg viewBox="0 0 24 24" id="themeIco"></svg></button>
+      <button class="icon-btn sl" id="focusBtn" aria-pressed="false" aria-label="Режим «Фокус»" title="Режим «Фокус» (F)"><svg viewBox="0 0 24 24"><path id="focusIco" d="M3 9V5a2 2 0 0 1 2-2h4v2H5v4zm0 6h2v4h4v2H5a2 2 0 0 1-2-2zm12 6v-2h4v-4h2v4a2 2 0 0 1-2 2zm4-12V5h-4V3h4a2 2 0 0 1 2 2v4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/></svg></button>
+      <button class="icon-btn sl kbd-btn" id="keysBtn" aria-label="Горячие клавиши" title="Горячие клавиши (?)"><svg viewBox="0 0 24 24"><path d="M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m-9 3h2v2h-2zm0 3h2v2h-2zM8 8h2v2H8zm0 3h2v2H8zm-1 2H5v-2h2zm0-3H5V8h2zm9 7H8v-2h8zm0-4h-2v-2h2zm0-3h-2V8h2zm3 3h-2v-2h2zm0-3h-2V8h2z"/></svg></button>
+      <button class="icon-btn sl" id="themeBtn" popovertarget="themeMenu" aria-label="Тема оформления" title="Тема оформления (T)"><svg viewBox="0 0 24 24" id="themeIco"></svg></button>
       <div class="menu" id="themeMenu" popover role="menu" aria-label="Тема оформления">
         <div class="menu-h">Тема</div>
         <button class="sl" role="menuitemradio" data-theme-set="auto"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 2v16a8 8 0 0 1 0-16"/></svg>Как в системе<svg class="ck" viewBox="0 0 24 24"><path d="m9 16.2-4.2-4.2-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></button>
@@ -63,6 +65,29 @@
   <div class="side-h"><span>Модуль 1. Углеводы</span><b id="tocPct2">0%</b></div>
   <nav class="toc" id="toc2" aria-label="Содержание модуля"></nav>
 </dialog>
+<dialog class="dialog" id="keysDlg" aria-labelledby="keysTitle">
+  <h2 id="keysTitle">Горячие клавиши</h2>
+  <p class="dialog-sub">Работают в любой раскладке — по положению клавиш.</p>
+  <div class="keys">
+    <section><h3>Везде</h3><dl>
+      <dt><kbd>F</kbd></dt><dd>Режим «Фокус»: скрыть меню, оставить материал</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Выйти из «Фокуса», закрыть окно</dd>
+      <dt><kbd>T</kbd></dt><dd>Сменить тему: система → светлая → тёмная</dd>
+      <dt><kbd>/</kbd></dt><dd>Поиск в библиотеке</dd>
+      <dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Перейти к разделу модуля</dd>
+      <dt><kbd>?</kbd></dt><dd>Эта подсказка</dd>
+    </dl></section>
+    <section><h3>Схема гликолиза</h3><dl>
+      <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Предыдущий / следующий шаг</dd>
+      <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Первый / последний шаг</dd>
+      <dt><kbd>P</kbd></dt><dd>Пройти по шагам / пауза</dd>
+      <dt><kbd>H</kbd></dt><dd>Скрыть ферменты (самопроверка)</dd>
+      <dt><kbd>S</kbd></dt><dd>Углеродный скелет / формулы</dd>
+    </dl></section>
+  </div>
+  <div class="dialog-actions"><button class="cta" id="keysClose">Понятно</button></div>
+</dialog>
+<button class="focus-exit" id="focusExit" hidden><svg viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z"/></svg>Выйти из фокуса <kbd>Esc</kbd></button>
 <div id="snack"></div>
 
 <script src="data.js"></script>

@@ -508,9 +508,15 @@
       }
     }
     function onKey(e) {
-      if (e.target.closest('input, textarea')) return;
+      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+      const press = id => { $(id).click(); e.preventDefault(); };
       if (e.key === 'ArrowRight') { stop(); set(k + 1); e.preventDefault(); }
-      if (e.key === 'ArrowLeft' && k > 1) { stop(); set(k - 1); e.preventDefault(); }
+      else if (e.key === 'ArrowLeft' && k > 1) { stop(); set(k - 1); e.preventDefault(); }
+      else if (e.key === 'Home') { stop(); set(1); e.preventDefault(); }
+      else if (e.key === 'End') { stop(); set(10); e.preventDefault(); }
+      else if (e.code === 'KeyP' && !e.shiftKey) press('#play');
+      else if (e.code === 'KeyH' && !e.shiftKey) press('#hide');
+      else if (e.code === 'KeyS' && !e.shiftKey) press('#vw');
     }
     view.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey);
@@ -628,6 +634,66 @@
     </div></div>`;
     $('#wipe').addEventListener('click', () => { done = new Set(); try { localStorage.removeItem('bio.progress'); } catch (e) { /* ок */ } paintProgress(); $('#wipe').textContent = 'Прогресс сброшен'; });
   }
+
+  /* ---------------- Режим «Фокус» ---------------- */
+  const FOCUS_ICO = {
+    off: 'M3 9V5a2 2 0 0 1 2-2h4v2H5v4zm0 6h2v4h4v2H5a2 2 0 0 1-2-2zm12 6v-2h4v-4h2v4a2 2 0 0 1-2 2zm4-12V5h-4V3h4a2 2 0 0 1 2 2v4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
+    on: 'M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z'
+  };
+  function setFocus(on, announce) {
+    document.documentElement.classList.toggle('focus', on);
+    $('#focusBtn').setAttribute('aria-pressed', on);
+    $('#focusBtn').setAttribute('aria-label', on ? 'Выйти из режима «Фокус»' : 'Режим «Фокус»');
+    $('#focusIco').setAttribute('d', on ? FOCUS_ICO.on : FOCUS_ICO.off);
+    $('#focusExit').hidden = !on;
+    try { sessionStorage.setItem('bio.focus', on ? '1' : ''); } catch (e) { /* ок */ }
+    if (announce) toast(on ? 'Режим «Фокус» включён' + (matchMedia('(hover: hover)').matches ? '. Выход — Esc или F' : '') : 'Режим «Фокус» выключен');
+  }
+  const isFocus = () => document.documentElement.classList.contains('focus');
+  $('#focusBtn').addEventListener('click', () => setFocus(!isFocus(), true));
+  $('#focusExit').addEventListener('click', () => setFocus(false, true));
+  try { if (sessionStorage.getItem('bio.focus')) setFocus(true); } catch (e) { /* ок */ }
+
+  /* короткое уведомление внизу (M3 snackbar без действия) */
+  let toastTimer = null;
+  function toast(text) {
+    let t = $('#toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'snackbar toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = text; t.hidden = false;
+    t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
+  }
+
+  /* ---------------- Горячие клавиши ---------------- */
+  const keysDlg = $('#keysDlg');
+  const openKeys = () => { if (!keysDlg.open) keysDlg.showModal(); };
+  $('#keysBtn').addEventListener('click', openKeys);
+  $('#keysLink').addEventListener('click', openKeys);
+  $('#keysClose').addEventListener('click', () => keysDlg.close());
+  keysDlg.addEventListener('click', e => { if (e.target === keysDlg) keysDlg.close(); });
+  function typing(e) { return !!(e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')); }
+  const THEME_ORDER = ['auto', 'light', 'dark'];
+  const THEME_NAME = { auto: 'как в системе', light: 'светлая', dark: 'тёмная' };
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && !document.querySelector('dialog[open], :popover-open') && isFocus()) { setFocus(false, true); return; }
+    if (typing(e)) { if (e.key === 'Escape') e.target.blur(); return; }
+    if (document.querySelector('dialog[open]')) return;
+    if (e.key === '?' || (e.code === 'Slash' && e.shiftKey)) { e.preventDefault(); return openKeys(); }
+    if (e.shiftKey) return;
+    if (e.code === 'KeyF') { e.preventDefault(); return setFocus(!isFocus(), true); }
+    if (e.code === 'KeyT') {
+      const cur = document.documentElement.dataset.theme || 'auto', next = THEME_ORDER[(THEME_ORDER.indexOf(cur) + 1) % 3];
+      setTheme(next, true); return toast('Тема: ' + THEME_NAME[next]);
+    }
+    if (e.code === 'Slash') {
+      e.preventDefault();
+      if (current !== 'library') go('library');
+      return requestAnimationFrame(() => { const q = $('#libq'); if (q) q.focus(); });
+    }
+    const m = /^Digit([1-6])$/.exec(e.code);
+    if (m) { e.preventDefault(); go(SECTIONS[+m[1] - 1].id); }
+  });
 
   $('#moduleTitle').textContent = D.module.title;
   paintProgress();
