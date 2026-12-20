@@ -7,8 +7,10 @@
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const view = $('#view');
 
-  /* ---------------- Прогресс ---------------- */
-  const NODES = ['organ:liver', 'cell:cytosol', ...G.steps.map(s => 'gly:' + s.n), 'quiz:glycolysis'];
+  /* ---------------- Модули и прогресс ---------------- */
+  const CT = window.CONTENT || {};
+  const P = CT.proteins;                                  // Модуль 1. Белки (из demo/content/proteins/*.md)
+  const PAGES = P ? Object.fromEntries(P.pages.map(p => [p.id, p])) : {};
   let done = new Set();
   try { done = new Set(JSON.parse(localStorage.getItem('bio.progress') || '[]')); } catch (e) { /* хранилище недоступно */ }
   function mark(id) {
@@ -17,46 +19,86 @@
     try { localStorage.setItem('bio.progress', JSON.stringify([...done])); } catch (e) { /* ок */ }
     paintProgress();
   }
+
+  /* Разделы модуля для оглавления: id — маршрут раздела, nodes — метки прогресса, sub — подпункты */
+  const MODULES = {
+    carbs: {
+      n: 2, title: 'Углеводы', first: 'carbs',
+      sections: [
+        { id: 'carbs', t: 'Переваривание углеводов', s: 'Органы пищеварения', nodes: ['organ:liver'] },
+        { id: 'liver', t: 'Гепатоцит', s: 'Клетка печени', nodes: ['cell:cytosol'] },
+        { id: 'glycolysis', t: 'Гликолиз', s: 'Цитозоль · 10 реакций', nodes: G.steps.map(s => 'gly:' + s.n),
+          sub: G.phases.map(p => ({ t: p.title, s: `шаги ${p.steps[0]}–${p.steps[p.steps.length - 1]}`, href: 'glycolysis', step: p.steps[0], nodes: p.steps.map(n => 'gly:' + n) })) },
+        { id: 'pdh', t: 'Декарбоксилирование пирувата', s: 'Митохондрия · скоро', locked: true },
+        { id: 'tca', t: 'Цикл Кребса', s: 'Митохондрия · скоро', locked: true },
+        { id: 'quiz', t: 'Проверить себя', s: 'Тест по гликолизу', nodes: ['quiz:glycolysis'] }
+      ]
+    }
+  };
+  if (P) {
+    MODULES.proteins = {
+      n: P.n, title: P.title, first: P.sections[0].pages[0],
+      sections: P.sections.map(s => ({
+        id: s.pages[0], t: s.title, s: `${s.pages.length} ${s.pages.length === 1 ? 'тема' : s.pages.length < 5 ? 'темы' : 'тем'}`,
+        pages: s.pages, nodes: s.pages.map(id => 'p:' + id),
+        sub: s.pages.length > 1 ? s.pages.map(id => ({ t: PAGES[id].short || PAGES[id].title, href: id, nodes: ['p:' + id] })) : null
+      }))
+    };
+  }
+  const MOD_ORDER = Object.keys(MODULES).sort((a, b) => MODULES[a].n - MODULES[b].n);
+  const modNodes = m => MODULES[m].sections.flatMap(s => s.nodes || []);
+  const modPct = m => { const n = modNodes(m); return n.length ? Math.round(n.filter(x => done.has(x)).length / n.length * 100) : 0; };
+  let curMod = MOD_ORDER[0];
+  try { const m = localStorage.getItem('bio.module'); if (MODULES[m]) curMod = m; } catch (e) { /* ок */ }
+
   function paintProgress() {
-    const pct = Math.round(NODES.filter(n => done.has(n)).length / NODES.length * 100);
+    const pct = modPct(curMod);
     $('#barFill').style.width = pct + '%';
     $('#pct').textContent = pct + '%';
     $('#bar').setAttribute('aria-valuenow', pct);
+    $('#bar').setAttribute('aria-label', `Прогресс модуля «${MODULES[curMod].title}»`);
     renderToc();
   }
 
   /* ---------------- Оглавление модуля (drawer + нижний лист) ---------------- */
-  const SECTIONS = [
-    { id: 'home', t: 'Переваривание углеводов', s: 'Органы пищеварения', nodes: ['organ:liver'] },
-    { id: 'liver', t: 'Гепатоцит', s: 'Клетка печени', nodes: ['cell:cytosol'] },
-    { id: 'glycolysis', t: 'Гликолиз', s: 'Цитозоль · 10 реакций', nodes: G.steps.map(s => 'gly:' + s.n),
-      sub: G.phases.map(p => ({ t: p.title, s: `шаги ${p.steps[0]}–${p.steps[p.steps.length - 1]}`, step: p.steps[0], nodes: p.steps.map(n => 'gly:' + n) })) },
-    { id: 'pdh', t: 'Декарбоксилирование пирувата', s: 'Митохондрия · скоро', locked: true },
-    { id: 'tca', t: 'Цикл Кребса', s: 'Митохондрия · скоро', locked: true },
-    { id: 'quiz', t: 'Проверить себя', s: 'Тест по гликолизу', nodes: ['quiz:glycolysis'] }
-  ];
   const ICK = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   const ILK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   const expanded = new Set();
   let current = 'home';
+  const sectionOf = (m, route) => MODULES[m].sections.find(s => s.id === route || (s.pages && s.pages.includes(route)));
   function renderToc() {
-    const html = `<ol class="toc-list">${SECTIONS.map((x, i) => {
+    const M = MODULES[curMod], curSec = sectionOf(curMod, current);
+    const html = `<ol class="toc-list">${M.sections.map((x, i) => {
       const n = x.nodes || [], got = n.filter(id => done.has(id)).length, p = n.length ? Math.round(got / n.length * 100) : 0;
-      const st = x.id === current ? 'is-current' : x.locked ? 'is-locked' : p === 100 ? 'is-done' : '';
-      const isOpen = !!x.sub && (expanded.has(x.id) || (x.id === current && !expanded.has('-' + x.id)));
+      const isCur = x === curSec;
+      const st = isCur ? 'is-current' : x.locked ? 'is-locked' : p === 100 ? 'is-done' : '';
+      const isOpen = !!x.sub && (expanded.has(x.id) || (isCur && !expanded.has('-' + x.id)));
       const num = x.locked ? ILK : p === 100 ? ICK : i + 1;
       return `<li class="toc-item ${st}"><div class="toc-row">
-          <a class="toc-link sl" href="#${x.id}"${x.id === current ? ' aria-current="page"' : ''}><span class="toc-num" style="--p:${p < 100 ? p : 0}" aria-hidden="true">${num}</span>
+          <a class="toc-link sl" href="#${x.id}"${isCur ? ' aria-current="true"' : ''}><span class="toc-num" style="--p:${p < 100 ? p : 0}" aria-hidden="true">${num}</span>
             <span class="toc-t">${x.t}<small>${x.s}${n.length > 1 && p > 0 && p < 100 ? ` · ${got}/${n.length}` : ''}${p === 100 ? ' · пройдено' : ''}</small></span></a>
           ${x.sub ? `<button class="toc-exp sl" data-exp="${x.id}" aria-expanded="${isOpen}" aria-label="Подразделы: ${x.t}"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5z"/></svg></button>` : ''}
-        </div>${x.sub ? `<ul class="toc-sub${isOpen ? ' is-open' : ''}"><div>${x.sub.map(u => `<li style="display:contents"><a class="${u.nodes.every(id => done.has(id)) ? ' is-done' : ''}" href="#${x.id}" data-tostep="${u.step}"${isOpen ? '' : ' tabindex="-1"'}>${u.t}<small>${u.s}</small></a></li>`).join('')}</div></ul>` : ''}</li>`;
+        </div>${x.sub ? `<ul class="toc-sub${isOpen ? ' is-open' : ''}"><div>${x.sub.map(u => {
+          const here = !u.step && u.href === current;
+          return `<li style="display:contents"><a class="${u.nodes.every(id => done.has(id)) ? 'is-done' : ''}${here ? ' is-here' : ''}" href="#${u.href}"${u.step ? ` data-tostep="${u.step}"` : ''}${here ? ' aria-current="page"' : ''}${isOpen ? '' : ' tabindex="-1"'}>${u.t}${u.s ? `<small>${u.s}</small>` : ''}</a></li>`;
+        }).join('')}</div></ul>` : ''}</li>`;
     }).join('')}</ol>`;
     $('#toc').innerHTML = html;
     $('#toc2').innerHTML = html;
+    const sw = MOD_ORDER.map(m => `<button type="button" class="seg sl" data-mod="${m}" aria-pressed="${m === curMod}"><b>${MODULES[m].n}</b>${MODULES[m].title}</button>`).join('');
+    $('#modSwitch').innerHTML = sw; $('#modSwitch2').innerHTML = sw;
     const pct = $('#pct').textContent;
     $('#tocPct').textContent = pct; $('#tocPct2').textContent = pct;
   }
+  function setModule(m) {
+    if (!MODULES[m] || m === curMod) return;
+    curMod = m;
+    try { localStorage.setItem('bio.module', m); } catch (e) { /* ок */ }
+    paintProgress();
+  }
   function onTocClick(e) {
+    const sw = e.target.closest('[data-mod]');
+    if (sw) { const m = sw.dataset.mod; closeSheet(); setModule(m); return go(MODULES[m].first); }
     const ex = e.target.closest('[data-exp]');
     if (ex) {
       const id = ex.dataset.exp, isOpen = ex.getAttribute('aria-expanded') === 'true';
@@ -72,6 +114,8 @@
   function closeSheet() { if (sheet.open) sheet.close(); }
   $('#toc').addEventListener('click', onTocClick);
   $('#toc2').addEventListener('click', onTocClick);
+  $('#modSwitch').addEventListener('click', onTocClick);
+  $('#modSwitch2').addEventListener('click', onTocClick);
   $('#menuBtn').addEventListener('click', () => sheet.showModal());
   sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
@@ -100,7 +144,7 @@
   window.addEventListener('scroll', () => topBar.classList.toggle('is-scrolled', window.scrollY > 4), { passive: true });
 
   /* ---------------- «Продолжить, где остановились» ---------------- */
-  const TITLES = { liver: 'Гепатоцит', glycolysis: 'Гликолиз', pdh: 'Декарбоксилирование пирувата', tca: 'Цикл Кребса', quiz: 'Проверить себя', library: 'Библиотека', molecules: 'Строение веществ' };
+  const TITLES = { ...Object.fromEntries(Object.values(PAGES).map(p => [p.id, p.title])), carbs: 'Углеводы', liver: 'Гепатоцит', glycolysis: 'Гликолиз', pdh: 'Декарбоксилирование пирувата', tca: 'Цикл Кребса', quiz: 'Проверить себя', library: 'Библиотека', molecules: 'Строение веществ' };
   function saveLast(name, step) {
     if (!TITLES[name]) return;
     try { localStorage.setItem('bio.last', JSON.stringify({ name, step: step || 0 })); } catch (e) { /* ок */ }
@@ -236,18 +280,27 @@
   }
 
   /* ---------------- Маршруты ---------------- */
-  const C = { home: ['Главная', 'home'], carbs: ['Углеводы', 'home'], liver: ['Печень', 'liver'], cyt: ['Цитозоль', 'liver'], mito: ['Митохондрия', 'liver'] };
+  const C = { home: ['Главная', 'home'], carbs: ['Модуль 2. Углеводы', 'carbs'], liver: ['Печень', 'liver'], cyt: ['Цитозоль', 'liver'], mito: ['Митохондрия', 'liver'] };
   const ROUTES = {
-    home: { nav: 'home', crumbs: [C.home, C.carbs], render: renderHome },
-    liver: { nav: 'home', ctx: true, crumbs: [C.home, C.carbs, C.liver], render: renderLiver },
-    glycolysis: { nav: 'home', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.cyt, ['Гликолиз']], render: renderGlycolysis },
-    pdh: { nav: 'home', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.mito, ['Декарбоксилирование пирувата']], render: () => renderLocked('pdh') },
-    tca: { nav: 'home', ctx: true, crumbs: [C.home, C.carbs, C.liver, C.mito, ['Цикл трикарбоновых кислот']], render: () => renderLocked('tca') },
-    quiz: { nav: 'quiz', crumbs: [C.home, ['Проверить себя']], render: renderQuiz },
+    home: { nav: 'home', crumbs: [C.home], render: renderLanding },
+    carbs: { nav: 'home', mod: 'carbs', crumbs: [C.home, C.carbs], render: renderHome },
+    liver: { nav: 'home', mod: 'carbs', crumbs: [C.home, C.carbs, C.liver], render: renderLiver },
+    glycolysis: { nav: 'home', mod: 'carbs', crumbs: [C.home, C.carbs, C.liver, C.cyt, ['Гликолиз']], render: renderGlycolysis },
+    pdh: { nav: 'home', mod: 'carbs', crumbs: [C.home, C.carbs, C.liver, C.mito, ['Декарбоксилирование пирувата']], render: () => renderLocked('pdh') },
+    tca: { nav: 'home', mod: 'carbs', crumbs: [C.home, C.carbs, C.liver, C.mito, ['Цикл трикарбоновых кислот']], render: () => renderLocked('tca') },
+    quiz: { nav: 'quiz', mod: 'carbs', crumbs: [C.home, C.carbs, ['Проверить себя']], render: renderQuiz },
     library: { nav: 'library', crumbs: [C.home, ['Библиотека']], render: renderLibrary },
     molecules: { nav: 'molecules', crumbs: [C.home, ['Строение веществ']], render: renderMolecules },
     about: { nav: 'about', crumbs: [C.home, ['О модуле']], render: renderAbout }
   };
+  if (P) {
+    const CP = [`Модуль ${P.n}. ${P.title}`, P.sections[0].pages[0]];
+    P.pages.forEach(pg => {
+      const sec = P.sections.find(x => x.n === pg.section);
+      ROUTES[pg.id] = { nav: 'home', mod: 'proteins', crumbs: [C.home, CP, [sec.title, sec.pages[0]], [pg.short || pg.title]], render: () => renderTopic(pg) };
+      if (sec.pages[0] === pg.id) ROUTES[pg.id].crumbs.splice(2, 1, [sec.title]);
+    });
+  }
   let pendingStep = 0;
   let cleanup = null;
 
@@ -259,6 +312,7 @@
       i < r.crumbs.length - 1 ? `<li><a href="#${h}">${t}</a></li>` : `<li aria-current="page">${t}</li>`).join('');
     $$('.nav a').forEach(a => a.classList.toggle('is-active', a.dataset.nav === r.nav));
     current = ROUTES[name] ? name : 'home';
+    if (r.mod && r.mod !== curMod) setModule(r.mod);
     if (current !== 'glycolysis') saveLast(current);
     if (current !== 'home') $('#snack').innerHTML = '';
     renderToc();
@@ -269,7 +323,56 @@
   }
   function go(name, step) { if (step) pendingStep = step; if (location.hash === '#' + name) route(); else location.hash = name; }
 
-  /* ---------------- Главная: карта органов ---------------- */
+  /* ---------------- Главная: выбор модуля ---------------- */
+  const MOD_DESC = {
+    proteins: 'Аминокислоты и пептидная связь, уровни структуры белка, лиганды и лекарства, денатурация.',
+    carbs: 'От пищи — к энергии: переваривание, клетка печени, гликолиз и тест.'
+  };
+  function nextOf(m) {
+    const secs = MODULES[m].sections.filter(s => !s.locked);
+    if (m === 'proteins') return (P.pages.find(p => !done.has('p:' + p.id)) || P.pages[0]).id;
+    return (secs.find(s => (s.nodes || []).some(n => !done.has(n))) || secs[0]).id;
+  }
+  function renderLanding() {
+    view.innerHTML = `<div class="screen single"><div class="stage">
+      <div class="head"><h1>Биохимия</h1><p class="sub">Интерактивный курс: формулы, схемы и самопроверка. Выберите модуль — прогресс сохраняется в этом браузере.</p></div>
+      <div class="mod-cards">${MOD_ORDER.map(m => {
+        const M = MODULES[m], pct = modPct(m), topics = M.sections.filter(s => !s.locked);
+        return `<a class="mod-card sl" href="#${nextOf(m)}" data-go-mod="${m}">
+          <span class="mod-n">Модуль ${M.n}</span><h2>${M.title}</h2><p>${MOD_DESC[m] || ''}</p>
+          <ol class="mod-secs">${topics.slice(0, 5).map(s => `<li>${s.t}</li>`).join('')}</ol>
+          <div class="mod-meter"><i style="--w:${pct}%"></i></div>
+          <div class="mod-foot"><span>${pct}% · ${topics.length} ${topics.length < 5 ? 'раздела' : 'разделов'}</span><span class="btn filled">${pct === 0 ? 'Начать' : pct === 100 ? 'Повторить' : 'Продолжить'}</span></div>
+        </a>`;
+      }).join('')}</div>
+      <p class="land-hint"><span class="mascot doctor" aria-hidden="true"></span><span>Нажмите <kbd>?</kbd>, чтобы увидеть горячие клавиши, и <kbd>F</kbd> — для режима «Фокус».</span></p>
+    </div></div>`;
+    view.querySelector('.mod-cards').addEventListener('click', e => { const a = e.target.closest('[data-go-mod]'); if (a) setModule(a.dataset.goMod); });
+  }
+
+  /* ---------------- Тема модуля из Markdown ---------------- */
+  function renderTopic(pg) {
+    const sec = P.sections.find(s => s.n === pg.section);
+    const i = P.pages.indexOf(pg), prev = P.pages[i - 1], next = P.pages[i + 1];
+    const k = sec.pages.indexOf(pg.id) + 1;
+    view.innerHTML = `<div class="screen single topic"><article class="stage">
+      <header class="head"><span class="eyebrow">Раздел ${sec.n} · ${sec.title}${sec.pages.length > 1 ? ` · тема ${k} из ${sec.pages.length}` : ''}</span><h1>${pg.title}</h1>${pg.lead ? `<p class="sub">${pg.lead}</p>` : ''}</header>
+      <div class="t-content">${pg.html}</div>
+      <nav class="pager" aria-label="Соседние темы">
+        ${prev ? `<a class="pg prev sl" href="#${prev.id}"><small>Назад</small><b>${prev.short || prev.title}</b></a>` : '<span></span>'}
+        ${next ? `<a class="pg next sl" href="#${next.id}"><small>Далее</small><b>${next.short || next.title}</b></a>` : `<a class="pg next sl" href="#home"><small>Модуль пройден</small><b>На главную</b></a>`}
+      </nav>
+    </article></div>`;
+    const stop = window.TOPIC ? window.TOPIC.mount(view.querySelector('.t-content'), P) : null;
+    let io = null;
+    if ('IntersectionObserver' in window) {
+      io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { mark('p:' + pg.id); io.disconnect(); } });
+      io.observe(view.querySelector('.pager'));
+    } else mark('p:' + pg.id);
+    cleanup = () => { if (io) io.disconnect(); if (stop) stop(); };
+  }
+
+  /* ---------------- Модуль «Углеводы»: карта органов ---------------- */
   function renderHome() {
     let sel = 'liver';
     view.innerHTML = `<div class="screen">
@@ -313,7 +416,7 @@
     let sel = 'cytosol';
     view.innerHTML = `<div class="screen">
       <div class="stage">
-        <a class="back" href="#home">← Назад к органам</a>
+        <a class="back" href="#carbs">← Назад к органам</a>
         <div class="head"><h1>Гепатоцит</h1><p class="sub">Клетка печени — главный участник в обмене углеводов</p></div>
         <div class="scene labels art-plate cell-scene"><img class="art" src="assets/hepatocyte.webp" width="730" height="730" alt="Гепатоцит в разрезе: ядро, шероховатая и гладкая ЭПС, комплекс Гольджи, митохондрии, гранулы гликогена, микроворсинки"><div id="spots"></div></div>
         <div class="cta-row"><a class="cta" href="#glycolysis">Перейти к гликолизу <span aria-hidden="true">→</span></a></div>
@@ -624,7 +727,7 @@
   /* ---------------- О модуле ---------------- */
   function renderAbout() {
     view.innerHTML = `<div class="screen single"><div class="stage prose">
-      <div class="head"><h1>О модуле</h1><p class="sub">Модуль 1. Углеводы</p></div>
+      <div class="head"><h1>О модуле</h1><p class="sub">Модуль 2. Углеводы</p></div>
       <p>Путеводитель ведёт от органа к молекуле: карта органов → печень → гепатоцит → цитозоль или митохондрия → метаболический путь → отдельная реакция. На каждом уровне справа — краткая справка, регуляция и любопытный факт.</p>
       <h2>Что есть в демо-версии</h2>
       <ul><li>Навигация по уровням с хлебными крошками и прогрессом модуля</li><li>Интерактивная карта органов и схема гепатоцита</li><li>Полный компонент «Гликолиз»: 10 реакций, пошаговый режим, счётчик АТФ и NADH, регуляция, режим «Скрыть ферменты»</li><li>Тест «Проверить себя» со ссылками на шаги схемы</li><li>Библиотека ферментов и метаболитов с поиском</li></ul>
@@ -692,10 +795,9 @@
       return requestAnimationFrame(() => { const q = $('#libq'); if (q) q.focus(); });
     }
     const m = /^Digit([1-6])$/.exec(e.code);
-    if (m) { e.preventDefault(); go(SECTIONS[+m[1] - 1].id); }
+    if (m) { const sec = MODULES[curMod].sections[+m[1] - 1]; if (sec) { e.preventDefault(); go(sec.id); } }
   });
 
-  $('#moduleTitle').textContent = D.module.title;
   paintProgress();
   window.addEventListener('hashchange', route);
   route();

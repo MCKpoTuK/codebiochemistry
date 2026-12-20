@@ -1,0 +1,8 @@
+{
+  "name": "biochem-content-build",
+  "private": true,
+  "type": "module",
+  "description": "Сборка учебного контента: Markdown + LaTeX (KaTeX, mhchem) -> demo/content.js",
+  "scripts": { "build": "node build-content.mjs" },
+  "dependencies": { "katex": "^0.16.11", "marked": "^14.1.0" }
+}
