@@ -448,28 +448,29 @@
         <g class="ache" transform="translate(330 188)"><circle r="13"/><text dy="3.5">АХЭ</text></g>
       </svg>
       <div class="w-ctrl">${fixed ? '' : `<div class="fchips" role="group" aria-label="Что попадает в синапс">${[['norm', 'Ацетилхолин'], ['atropine', 'Атропин'], ['ditilin', 'Дитилин']].map(([v, t]) => `<button type="button" class="fchip sl" data-m="${v}" aria-pressed="${v === mode}">${t}</button>`).join('')}</div>`}
-        <button type="button" class="btn tonal sl" data-pp>Пауза</button></div>
+        <button type="button" class="btn tonal sl" data-pp>Пауза</button><button type="button" class="btn tonal sl" data-lab aria-pressed="true" hidden>Подписи</button></div>
       <p class="w-status syn-st" aria-live="polite"></p>`;
     el.prepend(box);
     if (fb) fb.hidden = true;
     const svg = box.querySelector('svg'), st = box.querySelector('.syn-st'), pp = box.querySelector('[data-pp]');
     // 3D-модель синапса (three.js); SVG-схема остаётся запасным вариантом без WebGL
-    let api3 = null, dead = false;
+    let api3 = null, dead = false, showLab = true;
     const v3 = document.createElement('div');
     v3.className = 'syn-3d';
     const hint3 = matchMedia('(hover: hover)').matches ? 'Потяните мышью, чтобы повернуть' : 'Ведите пальцем вбок, чтобы повернуть';
-    const LEG = [['k2', 'Ca²⁺'], ['k4', 'ацетилхолин'], ['k1', 'Na⁺'], ['tertiary', 'ацетилхолинэстераза'], ['primary', 'холинорецептор'], ['an', 'атропин / дитилин']];
-    v3.innerHTML = `<div class="m3-view" role="img" aria-label="3D-модель нервно-мышечного синапса"><span class="m3-badge">3D</span><span class="m3-load">Загрузка модели…</span></div>
-      <p class="m3-hint">${hint3}</p><ul class="syn-leg">${LEG.map(([c, t]) => `<li><i style="background:var(--${c === 'k2' || c === 'k4' || c === 'k1' ? c.replace('k', 'k-') : c === 'an' ? 'aa-an' : 'md-' + c})"></i>${t}</li>`).join('')}</ul>`;
-    const no3d = () => { v3.remove(); svg.hidden = false; };
+    const LEG = [['#A98BFF', 'Ca²⁺'], ['#FFC24A', 'ацетилхолин'], ['#8FD3FF', 'Na⁺'], ['#9BDB5A', 'ацетилхолинэстераза'], ['#8E6BD8', 'холинорецептор'], ['#3FC6B8', 'Na⁺-канал'], ['#FF4D63', 'атропин / дитилин']];
+    v3.innerHTML = `<div class="m3-view" role="img" aria-label="3D-модель нервно-мышечного синапса в разрезе"><span class="m3-badge">3D</span><span class="m3-load">Загрузка модели…</span></div>
+      <p class="m3-hint">${hint3}</p><ul class="syn-leg">${LEG.map(([c, t]) => `<li><i style="background:${c}"></i>${t}</li>`).join('')}</ul>`;
+    const no3d = () => { v3.remove(); svg.style.display = ''; };
     if (window.MOL3D && !window.MOL3D.webgl()) no3d();
     else {
-      box.prepend(v3); svg.hidden = true;
+      box.prepend(v3); svg.style.display = 'none';
       loadMol3d().then(M => {
         if (dead) return;
         api3 = M && M.mount(v3.querySelector('.m3-view'), 'synapse', {});
         if (!api3) return no3d();
         v3.querySelector('.m3-load').remove();
+        box.querySelector('[data-lab]').hidden = false;
         last = ''; kick();
       }).catch(no3d);
     }
@@ -524,7 +525,7 @@
       ache.classList.toggle('is-on', t > 4.6 && t < 6.2);
       ache.classList.toggle('is-fail', m === 'ditilin' && t > 4.6 && t < 6.2);
       recL.textContent = m === 'atropine' ? 'М-холинорецепторы' : 'Н-холинорецепторы';
-      if (api3) api3.set({ mode: m, t });
+      if (api3) api3.set({ mode: m, t, labels: showLab });
       const msg = (TEXT[m].filter(([a]) => t >= a).pop() || TEXT[m][0])[1];
       if (msg !== last) { st.textContent = msg; last = msg; }
     }
@@ -543,6 +544,7 @@
     box.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.m) { mode = b.dataset.m; box.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', x === b)); t0 = performance.now(); tp = 0; last = ''; kick(); }
+      if (b.dataset.lab !== undefined) { showLab = !showLab; b.setAttribute('aria-pressed', showLab); kick(); }
       if (b.dataset.pp !== undefined) { paused = !paused; if (!paused) t0 = performance.now() - tp * 1000; pp.textContent = paused ? '▶ Запустить' : 'Пауза'; kick(); }
     });
     draw(tp); kick();
