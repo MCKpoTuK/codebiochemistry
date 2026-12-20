@@ -9,12 +9,12 @@
   /* Классы аминокислот: подпись, краткая подпись, цветовая группа */
   const CLS = {
     nonpolar: ['Неполярная (гидрофобная)', 'Неполярные', 'np'],
+    gly: ['Неполярная (гидрофобная)', 'Неполярные', 'np'],
     anion: ['Полярная, анионогенная (−)', 'Анионогенные (−)', 'an'],
     cation: ['Полярная, катионогенная (+)', 'Катионогенные (+)', 'ca'],
     oh: ['Полярная незаряженная, −OH', '−OH', 'un'],
     sh: ['Полярная незаряженная, −SH', '−SH', 'un'],
     amide: ['Полярная незаряженная, −CONH₂', '−CONH₂', 'un'],
-    gly: ['Глицин: в материале блока не классифицирован', 'Глицин', 'gl']
   };
   const GROUPS = [['all', 'Все'], ['np', 'Неполярные'], ['an', 'Анионогенные (−)'], ['ca', 'Катионогенные (+)'], ['un', 'Полярные незаряженные']];
   const grpOf = a => (CLS[a.cls] || CLS.gly)[2];
@@ -136,8 +136,7 @@
     function paint() {
       const all = allIds.every(i => open.has(i));
       el.innerHTML = `<div class="tn-tools"><button type="button" class="btn text sl" data-all>${all ? 'Свернуть всё' : 'Раскрыть всё'}</button></div>
-        <ul class="tn-list tn-root">${node(P.classes, 'root', 0)}</ul>
-        <p class="tn-foot"><span class="aa-pill g-gl"><b>G</b>Глицин</span> в материале блока не отнесён ни к одной группе: его радикал — атом водорода.</p>`;
+        <ul class="tn-list tn-root">${node(P.classes, 'root', 0)}</ul>`;
     }
     el.addEventListener('click', e => {
       if (e.target.closest('[data-all]')) {
@@ -168,7 +167,7 @@
         <text class="term" x="${pos[pos.length - 1][0] + 6}" y="${pos[pos.length - 1][1] - 32}" text-anchor="middle">–COOH</text>
         <g class="links">${links}</g>${beads}</svg></div>
       <div class="chain-info" aria-live="polite"></div>
-      <div class="legend">${GROUPS.slice(1).map(([g, t]) => `<span><i class="dot g-${g}"></i>${t}</span>`).join('')}<span><i class="dot g-gl"></i>Глицин</span></div>`;
+      <div class="legend">${GROUPS.slice(1).map(([g, t]) => `<span><i class="dot g-${g}"></i>${t}</span>`).join('')}</div>`;
     const info = el.querySelector('.chain-info');
     const idle = `<span class="muted">Наведите на бусину или выберите её клавишей Tab. Слева N-конец (свободная −NH₂), справа C-конец (свободная −COOH).</span>`;
     info.innerHTML = idle;
